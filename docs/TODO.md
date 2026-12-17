@@ -24,10 +24,7 @@ Tracking known gaps and follow-ups.
       target convention documented in `.claude/commands/code-quality.md`
       (marked "target, not yet universal" there). Low urgency — purely a
       style/consistency cleanup, not a bug.
-- [ ] **No test coverage tooling** (OZ uses `cargo llvm-cov --fail-under-lines
-      90`; we have nothing equivalent). `code-quality.md` explicitly notes
-      this rather than inventing a threshold that isn't enforced. Decide
-      later whether it's worth adding.
+- [x] **No test coverage tooling** — added `.github/workflows/coverage.yml` running `cargo-llvm-cov` across all production workspace crates with per-crate line/branch thresholds (`>= 85%` floor, `>= 90%` on core `latch-smart-account`, `factory-contract`, and `fee-forwarder`) and PR summary annotations.
 
 ## CI & Supply Chain Security
 

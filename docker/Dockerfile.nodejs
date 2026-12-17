@@ -1,0 +1,45 @@
+# syntax=docker/dockerfile:1
+# Hardened multi-stage distroless Dockerfile for Node.js 22 backend services
+# (latch-relayer, event-indexer, multisig-aggregator, ttl-keeper).
+# Enforces non-root UID 65532, immutable digest pinning, and read-only rootfs compatibility.
+
+ARG SERVICE_DIR=client
+ARG SOURCE_DATE_EPOCH=1725364800
+
+FROM node:22.12.0-bookworm-slim@sha256:61784369977615c0c98013426b462004c92f890d562020c46c9e5e2e06905440 AS builder
+
+ARG SERVICE_DIR
+ARG SOURCE_DATE_EPOCH
+ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}
+ENV NODE_ENV=production
+
+WORKDIR /build
+
+COPY ${SERVICE_DIR}/package*.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+
+COPY ${SERVICE_DIR}/ ./
+RUN npm run build --if-present && npm prune --omit=dev
+
+# Minimal distroless runtime image (non-root UID 65532, no shell or package manager)
+FROM gcr.io/distroless/nodejs22-debian12:nonroot@sha256:7351748801a94b45791362c49621553c066402145638424a7820265884593730 AS runtime
+
+ARG SOURCE_DATE_EPOCH
+ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}
+ENV NODE_ENV=production
+ENV PORT=8080
+
+WORKDIR /app
+
+COPY --from=builder --chown=65532:65532 /build/package.json ./package.json
+COPY --from=builder --chown=65532:65532 /build/node_modules ./node_modules
+COPY --from=builder --chown=65532:65532 /build/dist ./dist
+
+USER 65532:65532
+
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD ["/nodejs/bin/node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+
+ENTRYPOINT ["/nodejs/bin/node", "dist/index.js"]
