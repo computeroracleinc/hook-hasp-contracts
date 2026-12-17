@@ -1,0 +1,59 @@
+name: Security Hardening & Audit Remediation
+description: "Propose non-sensitive defensive hardening, invariant/fuzz tests, supply-chain gates, or public audit follow-ups"
+title: "[Security Hardening]: "
+labels: ["security", "hardening"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **STOP — READ BEFORE SUBMITTING:**
+        > Do **NOT** use this form to report an active, exploitable, or unpatched vulnerability!
+        > Public issues are visible to everyone. Report security vulnerabilities privately per [`SECURITY.md`](https://github.com/computeroracleinc/hook-hasp-contracts/blob/main/SECURITY.md) by emailing `superfranky@3k1labs.com`.
+
+        Use this form only for **proactive hardening**, invariant/property/fuzz test coverage, supply-chain checks, or already-public audit remediation items.
+
+  - type: dropdown
+    id: hardening_category
+    attributes:
+      label: Hardening category
+      options:
+        - "Authorization & access-control invariant"
+        - "Cryptographic verification / canonical encoding"
+        - "Fuzzing / property-based / mutation testing"
+        - "Supply-chain / anti-malware / dependency gate"
+        - "Threat model / documentation / audit scope"
+    validations:
+      required: true
+
+  - type: input
+    id: affected_scope
+    attributes:
+      label: "Affected crate(s), scripts, or workflows"
+      description: Exact file paths or workspace crates covered by this hardening proposal.
+      placeholder: "e.g. policies/session-policy, scripts/security_malware_check.sh"
+    validations:
+      required: true
+
+  - type: textarea
+    id: risk_gap
+    attributes:
+      label: Risk or defensive gap being addressed
+      description: Describe the non-sensitive defensive gap, missing invariant check, or threat-model assumption to strengthen.
+    validations:
+      required: true
+
+  - type: textarea
+    id: defensive_plan
+    attributes:
+      label: Proposed defensive measure & verification plan
+      description: Describe the guard, test suite (unit, boundary, proptest, or adversarial script test), or CI check that proves the hardening works.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: disclosure_attestation
+    attributes:
+      label: Public disclosure safety attestation
+      options:
+        - label: "I confirm this issue describes proactive hardening only and does NOT disclose an unpatched exploitable vulnerability."
+          required: true

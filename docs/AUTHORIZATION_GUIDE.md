@@ -131,6 +131,7 @@ When designing, implementing, or auditing cross-contract authorization delegatio
 - **Verification Rule**:
   - If a rule is scoped to `ContextRuleType::CallContract(token)`, that rule must never authorize calls to a different target address.
   - Verify that `spending_limit_policy` and `session_policy` enforce rule scopes correctly and reject attachment to wildcard/default rules if that violates least privilege.
+  - For production multi-policy `ContextRule` compositions, `ScVal` parameter encodings, and interaction edge cases (such as 0-based `arg_index` offsets in `parameter-scoped-policy` and `composite-policy` sub-invocation trees), follow [`POLICY_RECIPES.md`](POLICY_RECIPES.md).
 
 ### Invariant 8: Fail-Closed Semantics & Atomic Rollback
 - **Checklist Item**: If any sub-contract authorization or execution fails, the entire authorization chain must fail and roll back state.
@@ -202,3 +203,9 @@ Auditors and developers should execute this step-by-step audit protocol before m
 3. [ ] **Inspect Sub-Invocation Boundaries**: Ensure that delegated calls do not grant transitive authority beyond the caller's explicit intent.
 4. [ ] **Check Self-Invocation Guards**: Ensure admin methods that mutate contract state are guarded with `e.current_contract_address().require_auth()`.
 5. [ ] **Test with `mock_auths` (not just `mock_all_auths`)**: Confirm that cross-contract flows pass with strictly mocked authorization trees.
+
+---
+
+## 7. Related Guides & Policy Recipes
+
+- [`POLICY_RECIPES.md`](POLICY_RECIPES.md) — 8 end-to-end institutional policy composition recipes (Passkey spending wallets, DAO weighted treasuries, yield harvester bots, multi-token corporate accounts, ephemeral game sessions, cold vaults with `RecoveryConfig`, payroll batching, and `composite-policy` defense-in-depth pipelines).

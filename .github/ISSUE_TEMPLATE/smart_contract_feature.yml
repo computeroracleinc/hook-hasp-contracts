@@ -1,0 +1,67 @@
+name: Smart Contract Feature / Enhancement
+description: Propose a new Soroban contract capability, verifier, policy, template, or gas/WASM optimization
+title: "[Contract]: "
+labels: ["enhancement", "contracts"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Per [`CONTRIBUTING.md`](https://github.com/computeroracleinc/hook-hasp-contracts/blob/main/CONTRIBUTING.md), non-trivial contract changes must be proposed and agreed upon in an issue **before** opening a PR.
+        For security vulnerabilities, see [`SECURITY.md`](https://github.com/computeroracleinc/hook-hasp-contracts/blob/main/SECURITY.md) instead.
+
+  - type: dropdown
+    id: contract_domain
+    attributes:
+      label: Target contract domain
+      options:
+        - "latch-smart-account (core account / context rules / upgrades)"
+        - "account-factory (deterministic deployment / canonicalization)"
+        - "latch-verifiers (new or updated Verifier implementation)"
+        - "policies (authorization / spending / session / rate-limit policy)"
+        - "fee-forwarder (gasless relayer sponsorship)"
+        - "templates (timelock-vault / vesting-schedule / new template)"
+        - "Cross-contract / workspace-wide"
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement & use case
+      description: Describe the user/protocol problem this solves and why existing contracts or policies cannot address it.
+    validations:
+      required: true
+
+  - type: textarea
+    id: design
+    attributes:
+      label: Proposed contract design & interface
+      description: Describe entrypoints, events, error variants, OpenZeppelin `stellar-accounts` traits used, and whether the change is additive or breaking.
+    validations:
+      required: true
+
+  - type: textarea
+    id: security_wasm
+    attributes:
+      label: "Authorization, storage & WASM size considerations"
+      description: Detail `require_auth` / `ContextRule` boundaries, persistent/instance storage & TTL implications, and expected WASM bytecode size impact.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other designs or off-chain approaches considered and why this approach is preferred.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: readiness
+    attributes:
+      label: Contributor alignment
+      options:
+        - label: "I have reviewed CONTRIBUTING.md and .claude/commands/code-quality.md conventions."
+          required: true
+        - label: "I understand implementation PRs should wait until maintainers align on the design in this issue."
+          required: false

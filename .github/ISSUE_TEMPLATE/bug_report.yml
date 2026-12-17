@@ -1,45 +1,98 @@
 name: Bug Report
-description: Report a bug in one of the Latch contracts
-labels: ["bug"]
+description: Report a functional defect, regression, or unexpected behavior in contracts, verifiers, policies, SDK, or tooling
+title: "[Bug]: "
+labels: ["bug", "triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report a bug. Please check existing issues first to avoid duplicates.
+        > **Security vulnerabilities:** Do **NOT** report exploitable vulnerabilities in a public issue. Follow [`SECURITY.md`](https://github.com/computeroracleinc/hook-hasp-contracts/blob/main/SECURITY.md) and email `superfranky@3k1labs.com` privately.
+
+        Thanks for taking the time to report a bug! Please search existing issues first to avoid duplicates.
+
   - type: dropdown
-    id: crate
+    id: component
     attributes:
-      label: Affected crate
+      label: Affected component / crate
+      description: Select the primary workspace crate, package, or subsystem where the bug occurs.
       options:
-        - latch-smart-account
-        - account-factory
-        - latch-verifiers/ed25519-verifier
-        - latch-verifiers/webauthn-verifier
-        - policies/threshold-policy
-        - policies/weighted-threshold-policy
-        - policies/session-policy
-        - policies/spending-limit-policy
-        - Other / not sure
+        - "latch-smart-account"
+        - "account-factory/contracts/factory-contract"
+        - "fee-forwarder"
+        - "latch-verifiers/ed25519-verifier"
+        - "latch-verifiers/p256-verifier"
+        - "latch-verifiers/secp256k1-verifier"
+        - "latch-verifiers/webauthn-verifier"
+        - "policies/threshold-policy"
+        - "policies/weighted-threshold-policy"
+        - "policies/session-policy"
+        - "policies/parameter-scoped-policy"
+        - "policies/spending-limit-policy"
+        - "policies/multi-token-spending-limit-policy"
+        - "policies/recipient-allowlist-policy"
+        - "policies/rate-limit-policy"
+        - "policies/composite-policy"
+        - "templates/timelock-vault"
+        - "templates/vesting-schedule"
+        - "demo/modified-ed25519-verifier or demo/webauthn-passkey"
+        - "sdk/"
+        - "client/"
+        - "scripts/ & .github/workflows/"
+        - "docs/"
+        - "Other / not sure"
     validations:
       required: true
+
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Impact / severity
+      options:
+        - "High — breaks core behavior, builds, or deployment"
+        - "Medium — degraded behavior or workaround exists"
+        - "Low — minor edge case, tooling, or documentation issue"
+    validations:
+      required: true
+
   - type: textarea
     id: description
     attributes:
       label: What happened?
-      description: A clear description of the bug and what you expected to happen instead.
+      description: Clear description of the bug and what you expected to happen instead.
     validations:
       required: true
+
   - type: textarea
-    id: repro
+    id: reproduction
     attributes:
       label: Steps to reproduce
-      description: Minimal steps, a failing test, or a transaction that demonstrates the issue.
+      description: Minimal steps, failing unit/integration test, or Soroban transaction / invocation details.
+      placeholder: |
+        1. cd <crate>
+        2. cargo test <test_name>
+        3. Observed error: ...
     validations:
       required: false
+
   - type: textarea
     id: environment
     attributes:
       label: Environment
-      description: Rust version, Stellar CLI version, network (testnet/pubnet), etc.
+      description: Rust toolchain version, Stellar CLI version, Node/TS version, OS, and network (local/testnet/pubnet).
+      placeholder: |
+        - rustc:
+        - stellar-cli:
+        - OS:
+        - Network:
     validations:
       required: false
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Pre-submission checks
+      options:
+        - label: "I have searched existing open/closed issues and confirmed this is not a duplicate."
+          required: true
+        - label: "I confirm this report does not disclose an exploitable security vulnerability (those belong in SECURITY.md)."
+          required: true
