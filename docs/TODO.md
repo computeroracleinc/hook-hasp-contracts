@@ -111,9 +111,9 @@ not yet drafted or filed.
 - [ ] Storage migration strategy for a future breaking account change — no
       such change exists yet to migrate, so not decided. See
       `UPGRADE_PATH.md`'s "Still open" section.
-- [ ] Client-side (web extension / mobile / dApp) UX for surfacing "a new
+- [x] Client-side (web extension / mobile / dApp) UX for surfacing "a new
       account version is available" and walking a user through
-      authorizing the upgrade.
+      authorizing the upgrade. Designed in `docs/UPGRADE_UX.md`.
 - [ ] A test proving an upgrade actually changes behavior, not just that
       the mechanism succeeds — needs a second compiled contract fixture
       to upgrade *to*. Low urgency: OZ's own test suite doesn't test this
