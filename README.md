@@ -70,7 +70,7 @@ See [`account-factory/README.md`](account-factory/README.md) for full documentat
 
 ### Smart Account — `latch-smart-account/` ✅
 
-OZ-based programmable wallet contract. Implements `CustomAccountInterface`, `SmartAccount`, `ExecutionEntryPoint`, and `Upgradeable`. Initialized with a set of signers and optional policies by the factory. `upgrade()` is self-authorized — gated by the account's own signers via `require_auth()`, the same as every other mutation, not an external admin. See [`docs/UPGRADE_PATH.md`](docs/UPGRADE_PATH.md) for the reasoning.
+OZ-based programmable wallet contract. Implements `CustomAccountInterface`, `SmartAccount`, `ExecutionEntryPoint`, and `Upgradeable`. Initialized with a set of signers and optional policies by the factory. `upgrade()` is self-authorized — gated by the account's own signers via `require_auth()`, the same as every other mutation, not an external admin. See [`docs/UPGRADE_PATH.md`](docs/UPGRADE_PATH.md) for the reasoning, and [`docs/SATELLITE_TEMPLATES_GUIDE.md`](docs/SATELLITE_TEMPLATES_GUIDE.md) for deploying and using `timelock-vault` and `vesting-schedule` satellite contracts.
 
 ### Verifiers — `latch-verifiers/` ✅
 
