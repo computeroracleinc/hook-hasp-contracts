@@ -1,0 +1,50 @@
+global:
+  network: mainnet
+  imagePullPolicy: Always
+  imageTag: "v0.1.0"
+
+relayerApi:
+  replicaCount: 3
+  hpa:
+    minReplicas: 3
+    maxReplicas: 20
+  resources:
+    requests:
+      cpu: 500m
+      memory: 512Mi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  env:
+    SOROBAN_NETWORK_PASSPHRASE: "Public Global Stellar Network ; September 2015"
+    SOROBAN_RPC_URL: "https://mainnet.sorobanrpc.com"
+
+eventIndexer:
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: "2"
+      memory: 4Gi
+  env:
+    SOROBAN_NETWORK_PASSPHRASE: "Public Global Stellar Network ; September 2015"
+    SOROBAN_RPC_URL: "https://mainnet.sorobanrpc.com"
+
+multisigAggregator:
+  replicaCount: 3
+  hpa:
+    minReplicas: 3
+    maxReplicas: 12
+
+ttlKeeper:
+  schedule: "0 2 * * *"
+  env:
+    SOROBAN_NETWORK_PASSPHRASE: "Public Global Stellar Network ; September 2015"
+    SOROBAN_RPC_URL: "https://mainnet.sorobanrpc.com"
+
+wsGateway:
+  replicaCount: 3
+  hpa:
+    minReplicas: 3
+    maxReplicas: 15

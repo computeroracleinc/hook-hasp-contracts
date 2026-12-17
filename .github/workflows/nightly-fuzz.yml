@@ -1,0 +1,139 @@
+name: Nightly Fuzzing
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+    inputs:
+      duration_minutes:
+        description: 'Fuzzing duration per target in minutes'
+        required: false
+        default: '15'
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  proptest:
+    name: High-Iteration Proptest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
+        with:
+          toolchain: stable
+
+      - name: Run high-iteration proptest suites
+        env:
+          PROPTEST_CASES: 10000
+        run: |
+          set -o pipefail
+          cargo test -p weighted-threshold-policy -p fee-forwarder -p spending-limit-policy -p rate-limit-policy 2>&1 | tee proptest.log
+
+      - name: Upload proptest failure log
+        if: failure()
+        uses: actions/upload-artifact@4cec3d8aa04e39d1a68397de0c4cd6fb9dce8ec1 # v4.6.1
+        with:
+          name: proptest-failure-log
+          path: proptest.log
+          if-no-files-found: ignore
+
+      - name: Open or comment on bug issue on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TITLE="[Security] Nightly proptest failure detected"
+          BODY=$(cat <<'EOF'
+          Nightly high-iteration `proptest` (`PROPTEST_CASES=10000`) failed on run [${{ github.run_id }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}).
+
+          ### Reproduction
+          ```bash
+          PROPTEST_CASES=10000 cargo test -p weighted-threshold-policy -p fee-forwarder -p spending-limit-policy -p rate-limit-policy
+          ```
+          Check the `proptest-failure-log` artifact for the failing seed and minimized input.
+          EOF
+          )
+          EXISTING=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body "$BODY"
+          else
+            gh issue create --title "$TITLE" --body "$BODY" --label "bug,priority:high" || gh issue create --title "$TITLE" --body "$BODY"
+          fi
+
+  cargo-fuzz:
+    name: Cargo Fuzz (ed25519-verifier)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install Rust nightly toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
+        with:
+          toolchain: nightly
+
+      - name: Install cargo-fuzz
+        uses: taiki-e/install-action@b706c6e76cf0e4708703a55b38f8f2b260f84478 # v2.49.18
+        with:
+          tool: cargo-fuzz
+
+      - name: Restore fuzz corpus cache
+        uses: actions/cache@1bd1e32a3bdc45362d1e726936510720a7c30a57 # v4.2.0
+        with:
+          path: latch-verifiers/ed25519-verifier/fuzz/corpus
+          key: fuzz-corpus-ed25519-${{ github.run_id }}
+          restore-keys: |
+            fuzz-corpus-ed25519-
+
+      - name: Run cargo-fuzz targets
+        env:
+          DURATION_MINUTES: ${{ inputs.duration_minutes || '15' }}
+        run: |
+          MAX_TIME=$((DURATION_MINUTES * 60))
+          cd latch-verifiers/ed25519-verifier
+          for target in $(cargo fuzz list); do
+            echo "Fuzzing target: $target for ${MAX_TIME}s"
+            cargo fuzz run "$target" -- -max_total_time="$MAX_TIME"
+            cargo fuzz cmin "$target" || true
+          done
+
+      - name: Upload crashing input artifacts
+        if: failure()
+        uses: actions/upload-artifact@4cec3d8aa04e39d1a68397de0c4cd6fb9dce8ec1 # v4.6.1
+        with:
+          name: fuzz-crash-artifacts
+          path: latch-verifiers/ed25519-verifier/fuzz/artifacts/
+          if-no-files-found: ignore
+
+      - name: Open or comment on bug issue on crash
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TITLE="[Security] Nightly cargo-fuzz crash detected"
+          BODY=$(cat <<'EOF'
+          Nightly `cargo-fuzz` detected a crash in `latch-verifiers/ed25519-verifier/fuzz` on run [${{ github.run_id }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}).
+
+          ### Reproduction
+          1. Download the `fuzz-crash-artifacts` artifact from the workflow run.
+          2. Reproduce locally:
+          ```bash
+          cd latch-verifiers/ed25519-verifier
+          cargo +nightly fuzz run fuzz_ed25519_parser <path-to-crash-artifact>
+          ```
+          EOF
+          )
+          EXISTING=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body "$BODY"
+          else
+            gh issue create --title "$TITLE" --body "$BODY" --label "bug,priority:high" || gh issue create --title "$TITLE" --body "$BODY"
+          fi

@@ -1,0 +1,133 @@
+{{- if .Values.relayerApi.enabled }}
+{{- $name := printf "%s-relayer-api" (include "hook-hasp-stack.fullname" .) -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "hook-hasp-stack.labels" . | nindent 4 }}
+    app.kubernetes.io/component: relayer-api
+spec:
+  {{- if not .Values.relayerApi.hpa.enabled }}
+  replicas: {{ .Values.relayerApi.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "hook-hasp-stack.name" . }}
+      app.kubernetes.io/component: relayer-api
+  template:
+    metadata:
+      labels:
+        {{- include "hook-hasp-stack.labels" . | nindent 8 }}
+        app.kubernetes.io/name: {{ include "hook-hasp-stack.name" . }}
+        app.kubernetes.io/component: relayer-api
+    spec:
+      serviceAccountName: {{ include "hook-hasp-stack.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: relayer-api
+          image: "{{ .Values.global.imageRegistry }}/{{ .Values.relayerApi.image.repository }}:{{ .Values.global.imageTag }}"
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.relayerApi.port }}
+              protocol: TCP
+            - name: metrics
+              containerPort: {{ .Values.relayerApi.metricsPort }}
+              protocol: TCP
+          env:
+            {{- range $k, $v := .Values.relayerApi.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          {{- include "hook-hasp-stack.probes" . | nindent 10 }}
+          resources:
+            {{- toYaml .Values.relayerApi.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "hook-hasp-stack.labels" . | nindent 4 }}
+    app.kubernetes.io/component: relayer-api
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: {{ include "hook-hasp-stack.name" . }}
+    app.kubernetes.io/component: relayer-api
+  ports:
+    - name: http
+      port: {{ .Values.relayerApi.port }}
+      targetPort: http
+      protocol: TCP
+    - name: metrics
+      port: {{ .Values.relayerApi.metricsPort }}
+      targetPort: metrics
+      protocol: TCP
+{{- if .Values.relayerApi.hpa.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "hook-hasp-stack.labels" . | nindent 4 }}
+    app.kubernetes.io/component: relayer-api
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ $name }}
+  minReplicas: {{ .Values.relayerApi.hpa.minReplicas }}
+  maxReplicas: {{ .Values.relayerApi.hpa.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.relayerApi.hpa.targetCPUUtilizationPercentage }}
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.relayerApi.hpa.targetMemoryUtilizationPercentage }}
+    {{- if .Values.relayerApi.hpa.queueDepthMetric.enabled }}
+    - type: Pods
+      pods:
+        metric:
+          name: {{ .Values.relayerApi.hpa.queueDepthMetric.name }}
+        target:
+          type: AverageValue
+          averageValue: {{ .Values.relayerApi.hpa.queueDepthMetric.targetAverageValue | quote }}
+    {{- end }}
+{{- end }}
+{{- if .Values.relayerApi.pdb.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "hook-hasp-stack.labels" . | nindent 4 }}
+    app.kubernetes.io/component: relayer-api
+spec:
+  minAvailable: {{ .Values.relayerApi.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "hook-hasp-stack.name" . }}
+      app.kubernetes.io/component: relayer-api
+{{- end }}
+{{- end }}
