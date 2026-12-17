@@ -232,3 +232,25 @@ Before closing an emergency restoration incident:
 - [ ] Test transaction simulation passes without `Storage` or `MissingValue` errors.
 - [ ] Downstream indexers and monitoring systems reflect restored status.
 - [ ] Post-incident review logged in security operations incident tracker.
+
+
+---
+
+## 5. Quarterly Disaster-Recovery Failover Drill Cadence
+
+Operators must execute the automated disaster-recovery failover drill **at least once per quarter** (and after any major infrastructure, relayer, or indexer upgrade) to verify RTO (`< 60s`, `< 10s` for RPC failover) and RPO (`0` indexed ledgers lost).
+
+### Running the Drill
+
+Execute the drill against the local or staging Docker Compose stack:
+
+```bash
+./scripts/dr-failover-drill.sh --env local
+```
+
+The script exercises three non-destructive chaos scenarios:
+1. **Primary RPC Blackhole:** Pauses the primary Soroban RPC container and verifies `latch-relayer` and the Event Indexer fail over to the secondary RPC within `< 10s` with zero dropped events.
+2. **Compromised Executor Isolation:** Disables a target executor in the relayer pool and verifies graceful draining to healthy executors with zero `tx_bad_seq` or failed user relays.
+3. **Database Failover:** Restarts/promotes the PostgreSQL primary and verifies the indexer resumes from its last committed checkpoint with zero duplicate rows.
+
+Each run outputs a timestamped Markdown evidence report under `reports/dr-drills/dr-drill-<TIMESTAMP>.md` for audit compliance.
