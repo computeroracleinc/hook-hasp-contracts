@@ -15,7 +15,7 @@ export interface SmartAccountClientOptions {
   networkPassphrase: string;
 }
 
-function encodeSigner(signer: SignerType): xdr.ScVal {
+export function encodeSigner(signer: SignerType): xdr.ScVal {
   if (signer.kind === "Delegated") {
     return xdr.ScVal.scvVec([
       nativeToScVal("Delegated", { type: "symbol" }),
@@ -29,7 +29,7 @@ function encodeSigner(signer: SignerType): xdr.ScVal {
   ]);
 }
 
-function encodeContextRuleType(ruleType: ContextRuleType): xdr.ScVal {
+export function encodeContextRuleType(ruleType: ContextRuleType): xdr.ScVal {
   if (ruleType.kind === "Default") {
     return xdr.ScVal.scvVec([nativeToScVal("Default", { type: "symbol" })]);
   }
@@ -98,6 +98,16 @@ export class LatchSmartAccountClient {
       validUntilVal,
       xdr.ScVal.scvVec(signers.map(encodeSigner)),
       xdr.ScVal.scvMap(policyEntries)
+    );
+  }
+
+  /**
+   * Builds a `remove_context_rule` operation on the smart account.
+   */
+  buildRemoveContextRuleOp(contextRuleId: number): xdr.Operation {
+    return this.contract.call(
+      "remove_context_rule",
+      nativeToScVal(contextRuleId, { type: "u32" })
     );
   }
 
