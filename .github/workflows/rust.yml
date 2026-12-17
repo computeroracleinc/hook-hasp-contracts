@@ -8,7 +8,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # Least privilege: every job here only reads the repo (checkout, cargo, WASM
 # build). No job pushes commits/tags, comments on PRs, or publishes releases.
@@ -74,46 +74,44 @@ jobs:
         if: needs.changes.outputs.code == 'true'
         run: cargo +nightly-2026-07-09 fmt --all -- --check
 
-  # Computes the current workspace member list straight from `Cargo.toml` via
-  # `cargo metadata`, so `build-and-test`'s matrix always covers every crate
-  # actually in the workspace. Adding a crate to `[workspace] members` is
-  # already mandatory for it to build at all — this makes that the *only*
-  # thing required for CI to pick it up too, instead of also requiring a
-  # separately hand-maintained matrix list that's easy to forget (as PRs #50
-  # and #56 did — both added a crate to the workspace without adding a
-  # matrix entry, so neither crate's build/test/clippy ever ran in CI; #50's
-  # crate turned out to not even compile, entirely undetected as a result).
-  discover-workspace:
-    needs: changes
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    outputs:
-      workspace_dirs: ${{ steps.list.outputs.workspace_dirs }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - name: Install Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
-        with:
-          toolchain: stable
-
-      - name: List workspace member directories
-        id: list
-        run: |
-          dirs=$(cargo metadata --no-deps --format-version 1 \
-            | jq -c --arg root "$PWD/" '[.packages[].manifest_path | sub("^" + $root; "") | sub("/Cargo.toml$"; "")]')
-          echo "workspace_dirs=$dirs" >> "$GITHUB_OUTPUT"
-
   build-and-test:
-    needs: [changes, discover-workspace]
+    needs: changes
     runs-on: ubuntu-latest
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        workspace: ${{ fromJSON(needs.discover-workspace.outputs.workspace_dirs) }}
+        include:
+          - shard: core-and-factory
+            packages: >-
+              -p latch-smart-account
+              -p factory-contract
+              -p dummy-account
+              -p dummy-singleton
+          - shard: verifiers
+            packages: >-
+              -p ed25519-verifier
+              -p p256-verifier
+              -p secp256k1-verifier
+              -p webauthn-verifier
+              -p modified-ed25519-verifier
+          - shard: policies
+            packages: >-
+              -p threshold-policy
+              -p weighted-threshold-policy
+              -p session-policy
+              -p parameter-scoped-policy
+              -p spending-limit-policy
+              -p multi-token-spending-limit-policy
+              -p recipient-allowlist-policy
+              -p rate-limit-policy
+              -p composite-policy
+          - shard: fee-and-templates
+            packages: >-
+              -p fee-forwarder
+              -p timelock-vault
+              -p vesting-schedule
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -125,20 +123,26 @@ jobs:
           toolchain: stable
           components: clippy
 
-      - name: Check clippy (${{ matrix.workspace }})
+      - name: Restore Rust cache (host)
         if: needs.changes.outputs.code == 'true'
-        run: cargo clippy --all-targets --all-features -- -D warnings
-        working-directory: ${{ matrix.workspace }}
+        uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+        with:
+          prefix-key: "host-${{ matrix.shard }}"
+          key: ${{ hashFiles('Cargo.lock') }}
 
-      - name: Build (${{ matrix.workspace }})
+      - name: Install cargo-nextest
         if: needs.changes.outputs.code == 'true'
-        run: cargo build --verbose
-        working-directory: ${{ matrix.workspace }}
+        uses: taiki-e/install-action@b706c6e76cf0e4708703a55b38f8f2b260f84478 # v2.49.18
+        with:
+          tool: cargo-nextest
 
-      - name: Test (${{ matrix.workspace }})
+      - name: Check clippy (${{ matrix.shard }})
         if: needs.changes.outputs.code == 'true'
-        run: cargo test --verbose
-        working-directory: ${{ matrix.workspace }}
+        run: cargo clippy ${{ matrix.packages }} --all-targets --all-features -- -D warnings
+
+      - name: Test with cargo-nextest (${{ matrix.shard }})
+        if: needs.changes.outputs.code == 'true'
+        run: cargo nextest run ${{ matrix.packages }} --no-fail-fast
 
   # `build-and-test` compiles for the native target only, which is all
   # `cargo test` needs (soroban-sdk simulates the host in-process). It never
@@ -170,6 +174,13 @@ jobs:
           toolchain: stable
           target: wasm32v1-none
 
+      - name: Restore Rust cache (wasm32v1-none)
+        if: needs.changes.outputs.code == 'true'
+        uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+        with:
+          prefix-key: "wasm32v1-none"
+          key: ${{ hashFiles('Cargo.lock') }}
+
       # Prebuilt binary from the stellar-cli release, not `cargo install`
       # (which takes 10+ minutes). This action picks the binary to download
       # from its own git ref, so a SHA pin needs an explicit `version:` input
@@ -199,6 +210,13 @@ jobs:
         uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
         with:
           toolchain: stable
+
+      - name: Restore Rust cache (host benchmarks)
+        if: needs.changes.outputs.code == 'true'
+        uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+        with:
+          prefix-key: "host-benchmarks"
+          key: ${{ hashFiles('Cargo.lock') }}
 
       - name: Generate verifier resource benchmark report
         if: needs.changes.outputs.code == 'true'
