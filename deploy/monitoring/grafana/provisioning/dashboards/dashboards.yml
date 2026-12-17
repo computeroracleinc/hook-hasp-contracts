@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: Hook-Hasp Dashboards
+    orgId: 1
+    folder: Hook-Hasp
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards
