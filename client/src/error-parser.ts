@@ -7,6 +7,8 @@ export interface ParsedSorobanError {
   contract?: string;
   message: string;
   raw: string;
+  isArchivedStorage?: boolean;
+  recoveryAction?: "restore_archived_entry";
 }
 
 export const SOROBAN_ERROR_DICTIONARY: Record<number, string> = {
@@ -54,6 +56,18 @@ export function parseSorobanRpcError(errorInput: unknown): ParsedSorobanError {
       SOROBAN_ERROR_DICTIONARY[code] ??
       `Contract execution failed with error code #${code}.`;
     return { code, message: translated, raw };
+  }
+
+  const archivedStoragePattern =
+    /Error\(\s*Storage\s*,\s*MissingValue\s*\)|EntryArchived|HostStorageError/i;
+  if (archivedStoragePattern.test(raw)) {
+    return {
+      message:
+        "Required contract storage is currently archived. Archived contracts remain permanently safe on Stellar and can be restored anytime for a small fee.",
+      raw,
+      isArchivedStorage: true,
+      recoveryAction: "restore_archived_entry",
+    };
   }
 
   if (/tx_insufficient_fee/i.test(raw)) {

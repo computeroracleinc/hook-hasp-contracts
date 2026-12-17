@@ -165,6 +165,8 @@ Planning, spec, and process docs live in [`docs/`](docs/):
 - [`docs/OSS_READINESS_CHECKLIST.md`](docs/OSS_READINESS_CHECKLIST.md) — Repo-agnostic checklist for getting any Latch repo ready for outside contributors
 - [`docs/ISSUE_TRIAGE_GUIDE.md`](docs/ISSUE_TRIAGE_GUIDE.md) — How we got every open issue here ready for outside contributors; apply the same process in the other Latch repos
 - [`docs/BUILD.md`](docs/BUILD.md) — Deployment records for contracts currently live on a network
+- [`docs/ARCHIVE_RESTORATION.md`](docs/ARCHIVE_RESTORATION.md) — Operational runbook for diagnosing and restoring archived Soroban contract state
+- [`docs/STORAGE_TTL_HEALTH_UX.md`](docs/STORAGE_TTL_HEALTH_UX.md) — Storage Health Summary Pill, 1-click TTL renewal, and 2-step archival restoration UX specification
 
 ## Contributing
 

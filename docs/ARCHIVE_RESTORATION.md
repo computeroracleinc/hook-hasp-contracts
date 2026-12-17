@@ -4,6 +4,9 @@ This runbook documents the end-to-end operational procedure for diagnosing, prep
 
 It satisfies the operational recovery requirements identified in [THREAT_MODEL.md](THREAT_MODEL.md) (DoS.2 / TM-D) and addresses state TTL expiration scenarios described in [almanax-triage.md](almanax-triage.md) and [`templates/timelock-vault`](../templates/timelock-vault/src/lib.rs).
 
+> [!NOTE]
+> For the user-facing Account Settings **Storage Health Summary Pill**, 1-click batch TTL renewal (`ExtendFootprintTtl`), and guided 2-step archived restoration modal UX built on this runbook, see [`STORAGE_TTL_HEALTH_UX.md`](STORAGE_TTL_HEALTH_UX.md).
+
 ---
 
 ## 1. Overview & Architecture
