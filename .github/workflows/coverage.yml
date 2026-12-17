@@ -1,0 +1,152 @@
+name: Code Coverage
+
+on:
+  push:
+    branches: ["main", "experimental"]
+  pull_request:
+    branches: ["main", "experimental"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  coverage:
+    name: cargo-llvm-cov
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
+        with:
+          toolchain: stable
+          components: llvm-tools-preview
+
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@b706c6e76cf0e4708703a55b38f8f2b260f84478 # v2.49.18
+        with:
+          tool: cargo-llvm-cov
+
+      - name: Run cargo llvm-cov (LCOV, JSON, HTML)
+        run: |
+          cargo llvm-cov \
+            --workspace \
+            --exclude dummy-account \
+            --exclude dummy-singleton \
+            --ignore-filename-regex '(bench|fuzz_test)\.rs$' \
+            --lcov \
+            --output-path lcov.info
+          cargo llvm-cov report \
+            --ignore-filename-regex '(bench|fuzz_test)\.rs$' \
+            --json \
+            --output-path coverage.json
+          cargo llvm-cov report \
+            --ignore-filename-regex '(bench|fuzz_test)\.rs$' \
+            --html \
+            --output-dir coverage-html
+
+      - name: Upload coverage reports
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f4aef607fa # v4.6.2
+        with:
+          name: coverage-reports
+          path: |
+            lcov.info
+            coverage-html/
+          retention-days: 14
+
+      - name: Evaluate per-crate thresholds and generate summary
+        id: summary
+        run: |
+          python3 - <<'PYEOF'
+          import json
+          import os
+          import sys
+          from collections import defaultdict
+
+          with open("coverage.json", "r", encoding="utf-8") as f:
+              data = json.load(f)
+
+          core_crates = {"smart-account", "latch-smart-account", "factory-contract", "account-factory", "fee-forwarder"}
+          crate_stats = defaultdict(lambda: {"lines_cov": 0, "lines_tot": 0, "branches_cov": 0, "branches_tot": 0})
+
+          for entry in data.get("data", []):
+              for file_obj in entry.get("files", []):
+                  filename = file_obj.get("filename", "")
+                  # Derive crate directory name from workspace path
+                  parts = filename.replace("\\", "/").split("/")
+                  crate = "workspace"
+                  for marker in ("latch-smart-account", "fee-forwarder"):
+                      if marker in parts:
+                          crate = marker
+                          break
+                  if crate == "workspace":
+                      for parent in ("policies", "latch-verifiers", "templates", "demo"):
+                          if parent in parts:
+                              idx = parts.index(parent)
+                              if idx + 1 < len(parts):
+                                  crate = parts[idx + 1]
+                              break
+                      if "account-factory" in parts and "contracts" in parts:
+                          idx = parts.index("contracts")
+                          if idx + 1 < len(parts):
+                              crate = parts[idx + 1]
+
+                  summary = file_obj.get("summary", {})
+                  lines = summary.get("lines", {})
+                  branches = summary.get("branches", {})
+                  crate_stats[crate]["lines_cov"] += lines.get("covered", 0)
+                  crate_stats[crate]["lines_tot"] += lines.get("count", 0)
+                  crate_stats[crate]["branches_cov"] += branches.get("covered", 0)
+                  crate_stats[crate]["branches_tot"] += branches.get("count", 0)
+
+          rows = []
+          failed = []
+          for crate in sorted(crate_stats):
+              s = crate_stats[crate]
+              ltot = s["lines_tot"]
+              btot = s["branches_tot"]
+              lpct = (s["lines_cov"] / ltot * 100.0) if ltot > 0 else 100.0
+              bpct = (s["branches_cov"] / btot * 100.0) if btot > 0 else 100.0
+              threshold = 90.0 if crate in core_crates else 85.0
+              ok = lpct >= threshold
+              status = "PASS" if ok else "FAIL"
+              if not ok:
+                  failed.append((crate, lpct, threshold))
+              rows.append(f"| `{crate}` | {lpct:.2f}% ({s['lines_cov']}/{ltot}) | {bpct:.2f}% ({s['branches_cov']}/{btot}) | {threshold:.0f}% | {status} |")
+
+          md = [
+              "## Code Coverage Report (`cargo-llvm-cov`)",
+              "",
+              "| Crate | Line Coverage | Branch Coverage | Threshold | Status |",
+              "|---|---:|---:|---:|---|",
+              *rows,
+              "",
+          ]
+          if failed:
+              md.append("**Threshold failures:** " + ", ".join(f"`{c}` ({p:.2f}% < {t:.0f}%)" for c, p, t in failed))
+
+          with open("coverage-summary.md", "w", encoding="utf-8") as out:
+              out.write("\n".join(md))
+
+          if failed:
+              print("Coverage threshold check failed:", failed, file=sys.stderr)
+              sys.exit(1)
+          PYEOF
+
+      - name: Post PR coverage comment
+        if: always() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -f coverage-summary.md ]; then
+            gh pr comment "${{ github.event.pull_request.number }}" --body-file coverage-summary.md
+          fi

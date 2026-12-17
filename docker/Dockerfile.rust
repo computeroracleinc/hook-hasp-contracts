@@ -1,0 +1,44 @@
+# syntax=docker/dockerfile:1
+# Hardened multi-stage distroless Dockerfile for Rust backend services.
+# Enforces non-root UID 65532, immutable digest pinning, and read-only rootfs compatibility.
+
+ARG BIN_NAME=latch-service
+ARG SOURCE_DATE_EPOCH=1725364800
+
+FROM rust:1.84.0-slim-bookworm@sha256:93f94420e6115f092c27636c330597c6d14c3f3d32477442d8102d10a2500394 AS builder
+
+ARG BIN_NAME
+ARG SOURCE_DATE_EPOCH
+ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    pkg-config \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+COPY . .
+
+RUN cargo build --release --locked --bin "${BIN_NAME}" \
+    && cp "target/release/${BIN_NAME}" /tmp/service-bin
+
+# Minimal distroless runtime image (non-root UID 65532, no shell or package manager)
+FROM gcr.io/distroless/cc-debian12:nonroot@sha256:04954b2c7c8d6f00c86d78a6c0f73e8e5c0c9801d28d00f88e43c9248c32f84a AS runtime
+
+ARG SOURCE_DATE_EPOCH
+ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}
+ENV PORT=8080
+
+WORKDIR /app
+
+COPY --from=builder --chown=65532:65532 /tmp/service-bin /app/service
+
+USER 65532:65532
+
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD ["/app/service", "--healthcheck"]
+
+ENTRYPOINT ["/app/service"]
