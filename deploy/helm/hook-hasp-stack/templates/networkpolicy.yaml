@@ -1,0 +1,72 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $fullname := include "hook-hasp-stack.fullname" . -}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $fullname }}-default-deny
+  labels:
+    {{- include "hook-hasp-stack.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "hook-hasp-stack.name" . }}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $fullname }}-allow-egress
+  labels:
+    {{- include "hook-hasp-stack.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "hook-hasp-stack.name" . }}
+  policyTypes:
+    - Egress
+  egress:
+    # Allow DNS resolution
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Allow PostgreSQL egress
+    - to:
+        {{- range .Values.networkPolicy.postgresCidrs }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.networkPolicy.postgresPort }}
+    # Allow Redis egress
+    - to:
+        {{- range .Values.networkPolicy.redisCidrs }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.networkPolicy.redisPort }}
+    # Allow Soroban RPC, KMS, and external webhook egress (HTTPS)
+    - to:
+        {{- range .Values.networkPolicy.externalCidrs }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.networkPolicy.sorobanRpcPort }}
+        - protocol: TCP
+          port: {{ .Values.networkPolicy.kmsPort }}
+        - protocol: TCP
+          port: {{ .Values.networkPolicy.webhookPort }}
+{{- end }}

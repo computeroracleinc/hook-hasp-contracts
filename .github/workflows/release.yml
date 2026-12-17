@@ -1,0 +1,156 @@
+name: Release Reproducible WASM Bundle
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+*'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Run build, manifest, and signing without publishing a GitHub Release'
+        required: false
+        type: boolean
+        default: true
+      tag_name:
+        description: 'Tag/version label for dry-run (e.g. v1.0.0-rc.1)'
+        required: false
+        type: string
+        default: 'v0.0.0-dry-run'
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
+        with:
+          toolchain: stable
+          targets: wasm32v1-none
+
+      - name: Install stellar-cli
+        run: cargo install --locked stellar-cli --version 27.1.0
+
+      - name: Build reproducible WASM artifacts
+        run: |
+          chmod +x scripts/build-reproducible.sh scripts/verify-artifacts.sh
+          ./scripts/build-reproducible.sh
+
+      - name: Check WASM binary sizes
+        run: |
+          chmod +x scripts/check_wasm_size.sh
+          ./scripts/check_wasm_size.sh
+
+      - name: Generate contract ABIs
+        run: |
+          chmod +x scripts/generate-abis.sh
+          ./scripts/generate-abis.sh
+
+      - name: Prepare release bundle, checksums, and manifest
+        id: bundle
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag_name }}
+        run: |
+          mkdir -p release-assets
+          cp target/wasm32v1-none/release/*.wasm release-assets/
+          tar -czf release-assets/abi-bundle.tar.gz -C deployments abi
+
+          python3 - "$RELEASE_TAG" "${{ github.sha }}" <<'PY'
+          import hashlib, json, os, glob, sys
+
+          tag, commit = sys.argv[1], sys.argv[2]
+          artifacts = []
+          for path in sorted(glob.glob("release-assets/*.wasm") + ["release-assets/abi-bundle.tar.gz"]):
+              with open(path, "rb") as f:
+                  digest = hashlib.sha256(f.read()).hexdigest()
+              artifacts.append({
+                  "name": os.path.basename(path),
+                  "sha256": digest,
+                  "size": os.path.getsize(path),
+              })
+
+          manifest = {
+              "tag": tag,
+              "commit": commit,
+              "reproducible_image": "latch-contracts-reproducible:v27.1.0",
+              "artifacts": artifacts,
+          }
+          with open("release-assets/wasm-manifest.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
+              f.write("\n")
+          PY
+
+          (
+            cd release-assets
+            sha256sum *.wasm abi-bundle.tar.gz wasm-manifest.json > SHA256SUMS.txt
+          )
+
+      - name: Install Sigstore Cosign
+        uses: sigstore/cosign-installer@3457054909f7438b470c7402f496b4d2493b78b1 # v3.8.0
+
+      - name: Sign release artifacts with keyless Cosign (OIDC)
+        run: |
+          for target in release-assets/SHA256SUMS.txt release-assets/wasm-manifest.json release-assets/abi-bundle.tar.gz; do
+            cosign sign-blob --yes \
+              --output-signature "${target}.sig" \
+              --output-certificate "${target}.pem" \
+              --bundle "${target}.bundle" \
+              "${target}"
+          done
+
+      - name: Generate GitHub build provenance attestation
+        uses: actions/attest-build-provenance@c074443f1aee8d4aeeae555aebba3282517141b2 # v2.2.3
+        with:
+          subject-path: |
+            release-assets/*.wasm
+            release-assets/abi-bundle.tar.gz
+            release-assets/wasm-manifest.json
+            release-assets/SHA256SUMS.txt
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f4aef607fa # v4.6.2
+        with:
+          name: release-bundle-${{ github.event_name == 'push' && github.ref_name || inputs.tag_name }}
+          path: release-assets/*
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' || inputs.dry_run == false
+        uses: softprops/action-gh-release@c95fe1489396fe8a9eb26c0abf0291b93e73ac8b # v2.2.1
+        with:
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || inputs.tag_name }}
+          prerelease: ${{ contains(github.ref_name, '-rc') || contains(github.ref_name, '-alpha') || contains(github.ref_name, '-beta') }}
+          generate_release_notes: true
+          body: |
+            ## Reproducible WASM Release
+
+            ### Verification & Provenance
+            - **Reproducible Build**: Built via `Dockerfile.reproducible` (`./scripts/build-reproducible.sh`).
+            - **Checksums & Manifest**: `SHA256SUMS.txt` and `wasm-manifest.json`
+            - **Sigstore Cosign**: Keyless OIDC `.sig`, `.pem`, and `.bundle` signatures attached for `SHA256SUMS.txt`, `wasm-manifest.json`, and `abi-bundle.tar.gz`.
+            - **Verify locally**:
+              ```bash
+              sha256sum -c SHA256SUMS.txt
+              cosign verify-blob --bundle wasm-manifest.json.bundle \
+                --certificate-identity-regexp="https://github.com/${{ github.repository }}/.*" \
+                --certificate-oidc-issuer="https://token.actions.githubusercontent.com" \
+                wasm-manifest.json
+              ```
+
+            ### References
+            - [Audit Scope](https://github.com/${{ github.repository }}/blob/${{ github.sha }}/docs/AUDIT_SCOPE.md)
+            - [Upgrade Instructions](https://github.com/${{ github.repository }}/blob/${{ github.sha }}/docs/UPGRADE_PATH.md)
+          files: |
+            release-assets/*.wasm
+            release-assets/abi-bundle.tar.gz
+            release-assets/wasm-manifest.json
+            release-assets/SHA256SUMS.txt
+            release-assets/*.sig
+            release-assets/*.pem
+            release-assets/*.bundle

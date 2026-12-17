@@ -1,0 +1,133 @@
+{{- if .Values.multisigAggregator.enabled }}
+{{- $name := printf "%s-multisig-aggregator" (include "hook-hasp-stack.fullname" .) -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "hook-hasp-stack.labels" . | nindent 4 }}
+    app.kubernetes.io/component: multisig-aggregator
+spec:
+  {{- if not .Values.multisigAggregator.hpa.enabled }}
+  replicas: {{ .Values.multisigAggregator.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "hook-hasp-stack.name" . }}
+      app.kubernetes.io/component: multisig-aggregator
+  template:
+    metadata:
+      labels:
+        {{- include "hook-hasp-stack.labels" . | nindent 8 }}
+        app.kubernetes.io/name: {{ include "hook-hasp-stack.name" . }}
+        app.kubernetes.io/component: multisig-aggregator
+    spec:
+      serviceAccountName: {{ include "hook-hasp-stack.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: multisig-aggregator
+          image: "{{ .Values.global.imageRegistry }}/{{ .Values.multisigAggregator.image.repository }}:{{ .Values.global.imageTag }}"
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.multisigAggregator.port }}
+              protocol: TCP
+            - name: metrics
+              containerPort: {{ .Values.multisigAggregator.metricsPort }}
+              protocol: TCP
+          env:
+            {{- range $k, $v := .Values.multisigAggregator.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          {{- include "hook-hasp-stack.probes" . | nindent 10 }}
+          resources:
+            {{- toYaml .Values.multisigAggregator.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "hook-hasp-stack.labels" . | nindent 4 }}
+    app.kubernetes.io/component: multisig-aggregator
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: {{ include "hook-hasp-stack.name" . }}
+    app.kubernetes.io/component: multisig-aggregator
+  ports:
+    - name: http
+      port: {{ .Values.multisigAggregator.port }}
+      targetPort: http
+      protocol: TCP
+    - name: metrics
+      port: {{ .Values.multisigAggregator.metricsPort }}
+      targetPort: metrics
+      protocol: TCP
+{{- if .Values.multisigAggregator.hpa.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "hook-hasp-stack.labels" . | nindent 4 }}
+    app.kubernetes.io/component: multisig-aggregator
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ $name }}
+  minReplicas: {{ .Values.multisigAggregator.hpa.minReplicas }}
+  maxReplicas: {{ .Values.multisigAggregator.hpa.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.multisigAggregator.hpa.targetCPUUtilizationPercentage }}
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.multisigAggregator.hpa.targetMemoryUtilizationPercentage }}
+    {{- if .Values.multisigAggregator.hpa.queueDepthMetric.enabled }}
+    - type: Pods
+      pods:
+        metric:
+          name: {{ .Values.multisigAggregator.hpa.queueDepthMetric.name }}
+        target:
+          type: AverageValue
+          averageValue: {{ .Values.multisigAggregator.hpa.queueDepthMetric.targetAverageValue | quote }}
+    {{- end }}
+{{- end }}
+{{- if .Values.multisigAggregator.pdb.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "hook-hasp-stack.labels" . | nindent 4 }}
+    app.kubernetes.io/component: multisig-aggregator
+spec:
+  minAvailable: {{ .Values.multisigAggregator.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "hook-hasp-stack.name" . }}
+      app.kubernetes.io/component: multisig-aggregator
+{{- end }}
+{{- end }}
