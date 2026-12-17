@@ -33,22 +33,31 @@ got wrong on the first pass here — read the note before you repeat the mistake
 
 ## 2. GitHub Repo Configuration
 
-- [x] **`.github/pull_request_template.md`** — short: what issue this fixes, a Tests/Docs
-      checklist.
-- [x] **`.github/ISSUE_TEMPLATE/`** — structured bug report + feature request forms
-      (`bug_report.yml`, `feature_request.yml`).
-- [ ] **`CODEOWNERS`** — skip while you're the only maintainer, add once there's a second person
-      whose review should be auto-requested. Deliberately deferred here.
+- [x] **`.github/PULL_REQUEST_TEMPLATE.md`** — linked issue (`Fixes #`), affected areas,
+      security/WASM size impact prompt, and full `CONTRIBUTING.md` verification checklist
+      (`cargo +nightly fmt --all -- --check`, `cargo clippy -- -D warnings`, `cargo test`,
+      `stellar contract build`, `cargo doc --no-deps`, `./scripts/security_malware_check.sh`,
+      WASM size check, and docs check).
+- [x] **`.github/ISSUE_TEMPLATE/`** — `config.yml` (disables blank issues and routes security
+      disclosures privately to `SECURITY.md`) plus structured YAML forms (`bug_report.yml`,
+      `smart_contract_feature.yml`, `security_hardening.yml`, `frontend_ui.yml`,
+      `backend_devops.yml`).
+- [x] **`.github/CODEOWNERS`** — maps contracts, verifiers, policies, templates, SDK/client,
+      scripts/CI, rulesets, and docs to domain maintainer groups under `@computeroracleinc/*`
+      (skip while there's only one maintainer, add once review should be auto-requested by domain).
 - [x] **Branch protection via Rulesets** (not the older "classic branch protection rules" —
       GitHub is investing in rulesets going forward, and they're the only option that can also
-      cover tags later). Ours: no force-push, PR required, squash-merge only, both existing CI
-      jobs required to pass, branch does *not* need to be up-to-date before merge (see the note in
-      `UPGRADE_PATH.md`-adjacent discussion about why "strict up-to-date" fights you, not helps,
-      once multiple contributors have PRs open at once).
+      cover tags later). Version-controlled in `.github/rulesets/main-branch-ruleset.json`:
+      no force-push, signed commits, linear history, PR + `CODEOWNERS` review required,
+      squash-merge only, zero bypass actors, all CI status checks required to pass, branch does
+      *not* need to be up-to-date before merge (see the note in `UPGRADE_PATH.md`-adjacent
+      discussion about why "strict up-to-date" fights you, not helps, once multiple contributors
+      have PRs open at once).
       ⚠️ **Verify it actually enforces what you configured.** We found a PR here merge via a
       regular 2-parent merge commit despite the ruleset only allowing `["squash"]` — still
-      unresolved, likely an implicit owner/admin bypass. Check this on your repo before trusting
-      the ruleset is doing what it says.
+      unresolved, likely an implicit owner/admin bypass (`bypass_actors: []` in the ruleset JSON
+      explicitly disables bypasses). Check this on your repo before trusting the ruleset is
+      doing what it says.
 
 ## 3. CI/CD
 

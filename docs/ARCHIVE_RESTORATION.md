@@ -4,6 +4,9 @@ This runbook documents the end-to-end operational procedure for diagnosing, prep
 
 It satisfies the operational recovery requirements identified in [THREAT_MODEL.md](THREAT_MODEL.md) (DoS.2 / TM-D) and addresses state TTL expiration scenarios described in [almanax-triage.md](almanax-triage.md) and [`templates/timelock-vault`](../templates/timelock-vault/src/lib.rs).
 
+> [!TIP]
+> For a complete contract-by-contract storage tier map, automatic TTL extension thresholds, annual XLM rent estimates, and proactive keepalive/compaction workflows (`scripts/keepalive_singletons.sh`, `reclaim_storage`, `prune_expired_sessions`), see [STORAGE_AND_TTL_GUIDE.md](STORAGE_AND_TTL_GUIDE.md).
+
 ---
 
 ## 1. Overview & Architecture
@@ -105,9 +108,8 @@ To restore state, every archived ledger entry key must be included in the transa
 - Persistent entry: `Symbol("UnlockLedger")`
 
 #### Vesting Schedule (`templates/vesting-schedule`)
-- Contract instance: `LedgerKey::ContractData` (Instance)
+- Contract instance: `LedgerKey::ContractData` (Instance, includes `DataKey::Schedule`)
 - Contract code: `LedgerKey::ContractCode` (WASM hash)
-- Persistent entry: `Symbol("Schedule")`
 
 #### Latch Smart Account (`latch-smart-account`)
 - Contract instance: `LedgerKey::ContractData` (Instance, includes `DeployedContractCount`)

@@ -1,0 +1,57 @@
+name: Backend / DevOps & CI Automation
+description: "Propose improvements to GitHub Actions CI, reproducible WASM builds, security scanners, relayer scripts, or governance"
+title: "[DevOps]: "
+labels: ["devops", "ci"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        All GitHub Actions changes must pin external actions to full 40-character commit SHAs, declare least-privilege `permissions:`, and pass `./scripts/security_malware_check.sh`.
+
+  - type: dropdown
+    id: infra_domain
+    attributes:
+      label: Infrastructure domain
+      options:
+        - ".github/workflows/ (CI, CodeQL, WASM size, ABI generation)"
+        - "scripts/ (Automation, verification, and security check scripts)"
+        - "Dockerfile.reproducible (Reproducible build environment)"
+        - "deployments/ & TTL keepalive (Artifacts, baselines, singleton keepalive)"
+        - "fee-forwarder / relayer ops (Treasury alert & sponsorship ops)"
+        - ".github/rulesets/ & repository governance (CODEOWNERS, templates, rulesets)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Operational gap or motivation
+      description: Explain what is missing, slow, flaky, or manually operated today.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposed_implementation
+    attributes:
+      label: Proposed implementation
+      description: Detail the workflow, script, ruleset, or tooling changes and how they should be verified.
+    validations:
+      required: true
+
+  - type: textarea
+    id: supply_chain_impact
+    attributes:
+      label: Security & supply-chain impact
+      description: Note required GitHub permissions, secrets/tokens (if any), and alignment with `deny.toml` and `security_malware_check.sh`.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: devops_checks
+    attributes:
+      label: Compliance checks
+      options:
+        - label: "Proposed workflow/script changes follow least-privilege permissions and 40-char SHA action pinning."
+          required: true
+        - label: "Required status check changes are reflected in .github/rulesets/main-branch-ruleset.json if applicable."
+          required: false

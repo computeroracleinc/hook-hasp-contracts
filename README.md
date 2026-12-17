@@ -105,6 +105,8 @@ Restricts a context rule's signers to an allow-listed set of contract function n
 
 Thin wrapper around OZ's `stellar-accounts` spending-limit policy. Enforces a rolling spend cap per context rule.
 
+> **Additional Modular Policies & Composition Recipes:** Hook-hasp also ships `multi-token-spending-limit-policy`, `parameter-scoped-policy`, `recipient-allowlist-policy`, `rate-limit-policy`, and `composite-policy` (9 policy crates total). See [`docs/POLICY_RECIPES.md`](docs/POLICY_RECIPES.md) for 8 end-to-end institutional DeFi, treasury, payroll, and session-key recipes with exact `ScVal` encodings and Soroban resource estimates.
+
 ### Fee Forwarder — `fee-forwarder/` ✅
 
 Singleton, permissioned contract that lets `latch-relayer` sponsor gasless transactions for hook-hasp accounts holding no XLM. Thin wrapper around OZ's `stellar-fee-abstraction` helpers, following OZ's `examples/fee-forwarder-permissioned` reference. An account signs one authorization tree covering `forward()`, with sub-invocations for the fee-token `approve` and the actual target call; the relayer (gated to the `executor` role) fills in the real `fee_amount` (`<=` the user's signed cap) and submits, paying the network's XLM fee itself. The contract collects the fee and forwards the target call atomically — either both succeed or the whole transaction reverts. `enable_fee_token`/`disable_fee_token`/`sweep_tokens` are manager-gated. Off-chain quoting, holding the executor credential, and submitting `forward()` transactions are out of scope here — tracked in the companion `latch-relayer` issue.
@@ -162,6 +164,7 @@ Planning, spec, and process docs live in [`docs/`](docs/):
 - [`docs/TEST_EVIDENCE.md`](docs/TEST_EVIDENCE.md) — Executed test / build / lint results and integration coverage limits
 - [`docs/factory-spec.md`](docs/factory-spec.md) — Detailed behavioral specification for the factory contract (validation rules, address derivation formula, canonicalization, worked examples)
 - [`docs/UPGRADE_PATH.md`](docs/UPGRADE_PATH.md) — How the factory and smart account handle upgrades and versioning
+- [`docs/POLICY_RECIPES.md`](docs/POLICY_RECIPES.md) — Institutional DeFi, treasury, payroll, and session-key policy composition catalog (8 end-to-end recipes, `ScVal` encodings, edge cases, and Soroban CPU/footprint estimates)
 - [`docs/OSS_READINESS_CHECKLIST.md`](docs/OSS_READINESS_CHECKLIST.md) — Repo-agnostic checklist for getting any Latch repo ready for outside contributors
 - [`docs/ISSUE_TRIAGE_GUIDE.md`](docs/ISSUE_TRIAGE_GUIDE.md) — How we got every open issue here ready for outside contributors; apply the same process in the other Latch repos
 - [`docs/BUILD.md`](docs/BUILD.md) — Deployment records for contracts currently live on a network

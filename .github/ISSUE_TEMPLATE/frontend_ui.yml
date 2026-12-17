@@ -1,0 +1,65 @@
+name: Frontend / UX & TypeScript SDK
+description: "Report UX friction or propose enhancements for sdk/, client/, WebAuthn passkey flows, ABIs, or studio integration"
+title: "[Frontend/SDK]: "
+labels: ["enhancement", "frontend-sdk"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for TypeScript SDK (`sdk/`), client helpers (`client/`), WebAuthn passkey demo (`demo/webauthn-passkey/`), ABI ergonomics (`deployments/abi/`), or companion changes needed by `hook-hasp-frontend`.
+        See [`docs/ISSUE_TRIAGE_GUIDE.md`](https://github.com/computeroracleinc/hook-hasp-contracts/blob/main/docs/ISSUE_TRIAGE_GUIDE.md) for cross-repo companion issue guidance.
+
+  - type: dropdown
+    id: surface_area
+    attributes:
+      label: Surface area
+      options:
+        - "sdk/ (TypeScript SDK & session simulator)"
+        - "client/ (Error parser & multisig workflow)"
+        - "demo/webauthn-passkey/ (Passkey ceremony demo)"
+        - "deployments/abi/ (Contract ABI JSON schemas)"
+        - "Cross-repo hook-hasp-frontend integration"
+    validations:
+      required: true
+
+  - type: textarea
+    id: ux_problem
+    attributes:
+      label: Developer or user problem
+      description: Describe the UX friction, missing SDK helper, error-decoding gap, or integration blocker.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposed_api_ux
+    attributes:
+      label: Proposed UX flow or SDK API
+      description: Share proposed TypeScript signatures, UI states, error messages, or screenshots/diagrams.
+    validations:
+      required: true
+
+  - type: textarea
+    id: contract_dependencies
+    attributes:
+      label: Contract / ABI dependencies
+      description: List any Soroban contract crates, ABIs, or upstream `hook-hasp-frontend` issues this depends on or unlocks.
+    validations:
+      required: false
+
+  - type: input
+    id: runtime_env
+    attributes:
+      label: "Environment (Browser, Wallet, Node/TS)"
+      placeholder: "e.g. Chrome 134 + Freighter / Passkey, Node 22, TypeScript 5.x"
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: frontend_checks
+    attributes:
+      label: Pre-submission checks
+      options:
+        - label: "I checked whether a companion issue is needed in hook-hasp-frontend."
+          required: false
+        - label: "I confirmed this issue contains no private keys, secret seeds, or security vulnerability disclosures."
+          required: true

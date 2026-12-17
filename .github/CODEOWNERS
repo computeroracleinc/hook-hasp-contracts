@@ -1,0 +1,53 @@
+# Repository Code Owners
+# https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+#
+# Rules are evaluated top-to-bottom; the last matching pattern takes precedence.
+# Broad defaults sit at the top and security-critical overrides sit at the bottom.
+
+# Default fallback for any file not matched by a more specific rule
+*                                               @computeroracleinc/core-maintainers
+
+# Workspace root manifests, toolchain, and lint configuration
+/Cargo.toml                                     @computeroracleinc/core-maintainers @computeroracleinc/contracts-maintainers
+/Cargo.lock                                     @computeroracleinc/core-maintainers @computeroracleinc/contracts-maintainers
+/clippy.toml                                    @computeroracleinc/core-maintainers @computeroracleinc/contracts-maintainers
+/rustfmt.toml                                   @computeroracleinc/core-maintainers @computeroracleinc/contracts-maintainers
+/_typos.toml                                    @computeroracleinc/core-maintainers @computeroracleinc/contracts-maintainers
+
+# Core Soroban smart contract crates
+/latch-smart-account/                           @computeroracleinc/contracts-maintainers @computeroracleinc/security-maintainers
+/account-factory/                               @computeroracleinc/contracts-maintainers @computeroracleinc/security-maintainers
+/fee-forwarder/                                 @computeroracleinc/contracts-maintainers @computeroracleinc/devops-maintainers
+/latch-verifiers/                               @computeroracleinc/security-maintainers @computeroracleinc/contracts-maintainers
+/policies/                                      @computeroracleinc/contracts-maintainers @computeroracleinc/security-maintainers
+/templates/                                     @computeroracleinc/contracts-maintainers
+/demo/                                          @computeroracleinc/contracts-maintainers @computeroracleinc/frontend-sdk-maintainers
+
+# TypeScript SDK, client utilities, and frontend surfaces
+/sdk/                                           @computeroracleinc/frontend-sdk-maintainers @computeroracleinc/contracts-maintainers
+/client/                                        @computeroracleinc/frontend-sdk-maintainers
+
+# Documentation and contributor governance
+/docs/                                          @computeroracleinc/docs-maintainers @computeroracleinc/core-maintainers
+/README.md                                      @computeroracleinc/docs-maintainers @computeroracleinc/core-maintainers
+/CONTRIBUTING.md                                @computeroracleinc/docs-maintainers @computeroracleinc/core-maintainers
+/CODE_OF_CONDUCT.md                             @computeroracleinc/docs-maintainers @computeroracleinc/core-maintainers
+/LICENSE                                        @computeroracleinc/docs-maintainers @computeroracleinc/core-maintainers
+
+# DevOps, deployment metadata, reproducible builds, and CI automation
+/scripts/                                       @computeroracleinc/devops-maintainers @computeroracleinc/core-maintainers
+/deployments/                                   @computeroracleinc/devops-maintainers @computeroracleinc/contracts-maintainers
+/Dockerfile.reproducible                        @computeroracleinc/devops-maintainers @computeroracleinc/security-maintainers
+/.github/                                       @computeroracleinc/devops-maintainers @computeroracleinc/core-maintainers
+/.github/workflows/                             @computeroracleinc/devops-maintainers @computeroracleinc/security-maintainers
+/.github/rulesets/                              @computeroracleinc/devops-maintainers @computeroracleinc/security-maintainers
+
+# Security-critical policies, supply-chain gates, and CODEOWNERS self-protection
+/SECURITY.md                                    @computeroracleinc/security-maintainers @computeroracleinc/core-maintainers
+/deny.toml                                      @computeroracleinc/security-maintainers @computeroracleinc/devops-maintainers
+/.githooks/                                     @computeroracleinc/security-maintainers @computeroracleinc/devops-maintainers
+/scripts/security_malware_check.sh              @computeroracleinc/security-maintainers @computeroracleinc/devops-maintainers
+/scripts/test_security_malware_check.sh         @computeroracleinc/security-maintainers @computeroracleinc/devops-maintainers
+/scripts/license_compliance_check.sh            @computeroracleinc/security-maintainers @computeroracleinc/devops-maintainers
+/scripts/check_upstream_drift.py                @computeroracleinc/security-maintainers @computeroracleinc/devops-maintainers
+/.github/CODEOWNERS                             @computeroracleinc/core-maintainers @computeroracleinc/security-maintainers

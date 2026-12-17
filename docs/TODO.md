@@ -101,8 +101,13 @@ not yet drafted or filed.
 - [ ] Revisit `SECURITY.md`'s "Status" section once an audit happens.
 - [ ] Revisit the bug-bounty question — deferred in favor of a plain email
       contact for now; reconsider closer to mainnet launch.
-- [ ] `CODEOWNERS` was deliberately skipped (single maintainer today) —
-      add once there's more than one person merging PRs.
+- [x] **`CODEOWNERS` and repository governance automation (#304).** Added
+      `.github/CODEOWNERS` mapping contract, verifier, policy, template,
+      SDK/client, CI/script, and documentation paths to domain maintainer
+      teams, alongside `.github/PULL_REQUEST_TEMPLATE.md`, structured
+      `.github/ISSUE_TEMPLATE/` YAML forms (`config.yml` routing security
+      reports to `SECURITY.md`), and
+      `.github/rulesets/main-branch-ruleset.json`.
 
 ## Production readiness (from UPGRADE_PATH.md)
 
