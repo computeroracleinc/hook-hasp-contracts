@@ -1,0 +1,324 @@
+{
+  "schemaVersion": "1.0.0",
+  "network": "testnet",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "explorerBaseUrl": "https://stellar.expert/explorer/testnet/contract",
+  "sourceCommit": "ace9dbd",
+  "deployedAt": "2026-09-03T00:00:00Z",
+  "deployedBy": "GCOWPY2RHD6Y764NAEIB2SMJITDJLAJ7X4WVAQWQQKQTPRNRQKMT2W5K",
+  "builtWith": "stellar-cli 27.1.0",
+  "canonicalOrder": [
+    {
+      "step": 1,
+      "phase": "verifiers",
+      "contracts": [
+        "ed25519_verifier",
+        "p256_verifier",
+        "secp256k1_verifier",
+        "webauthn_verifier"
+      ]
+    },
+    {
+      "step": 2,
+      "phase": "policies",
+      "contracts": [
+        "threshold_policy",
+        "weighted_threshold_policy",
+        "session_policy",
+        "spending_limit_policy",
+        "multi_token_spending_limit_policy",
+        "parameter_scoped_policy",
+        "recipient_allowlist_policy",
+        "rate_limit_policy",
+        "composite_policy"
+      ]
+    },
+    {
+      "step": 3,
+      "phase": "fee_forwarder",
+      "contracts": [
+        "fee_forwarder"
+      ]
+    },
+    {
+      "step": 4,
+      "phase": "wasm_installs",
+      "contracts": [
+        "smart_account",
+        "timelock_vault",
+        "vesting_schedule"
+      ]
+    },
+    {
+      "step": 5,
+      "phase": "account_factory",
+      "contracts": [
+        "factory_contract"
+      ]
+    }
+  ],
+  "addresses": {
+    "ed25519_verifier": "CAETENVJ67XXUMQQCKSU774S62TD6C4LDOYGJ3EY6XSTBLXNQZMZI6Q7",
+    "p256_verifier": "CCOYRAC7JV263TGRCK6TZAGQ3WJU4WGZ7YLUW47I2HHKARX7QMQDU7TG",
+    "secp256k1_verifier": "CDB66JIJH34HBOJ6V2OJ5IT3POXE2PPY6UNHFJNILVUFAMCLOIJZB57O",
+    "webauthn_verifier": "CANZCUBUIR5U5C5O5H3XAYI73C6HIBISMABUU4UGGHI2YDCCDS7G6KD5",
+    "threshold_policy": "CDQKM6NIZQT5AE5BU4XFEJ3NEHDN2A5PWC5PAXKVVS57GOM2W7Q4HSDK",
+    "weighted_threshold_policy": "CB3BKHAUKTZWLGFEE6YRKPDULFIFGHW4F7A4NQOAOOLSYVEF7KCQEOFJ",
+    "session_policy": "CCDXI5DHJRX5ZS6HFT7ORZAK6FF3X4ADNCMQ363EJQF5UC5ESOS75J2O",
+    "spending_limit_policy": "CDK44EDWIUM6JTSAHPAMBFNMICGQLTBGUD3LAP7NF47Q6VBVUSPSCJIL",
+    "multi_token_spending_limit_policy": "CABX7KCI2S6QH3SG6TBFG3XUKNBWIBPDVRXSECJSRRZQQUYXNVVKO44L",
+    "parameter_scoped_policy": "CDFAKXVOEQII5TRPV43UHUKSPPMCWHKBQIQPFBL6IGXD273BN3HIFE6S",
+    "recipient_allowlist_policy": "CDDEJH4YG2ANAGSNXINGW3K3JQM5D7QHA46VSQHTX6PPMHNZGL3HQWO4",
+    "fee_forwarder": "CB6KFDFN7CXIOSBOEXABOX6KPRK4X6VMPSDWCGYP564JXGN2LIH2QPWI",
+    "factory_contract": "CDMBQXX3F6WHUNFPJN6CWR4U6EAMJTOWVPTJFUQ32J3EHQXVVQLN2H4I"
+  },
+  "wasmHashes": {
+    "ed25519_verifier": "7ec21a870fd7aa6458fff6105fb67db526b54187424eb7687c778be9c5e97ade",
+    "p256_verifier": "9ab31b9466e9c88cfe091e111b7eef17653c884ac6c73afb6744ca525b64abb1",
+    "secp256k1_verifier": "9b65ede149796ec9bcc4669ed7d8e11e8675c734f0026f73b829e3c7ae1d1478",
+    "webauthn_verifier": "dc4a5393eb111f5d89848fdbc4c79ef914df1a70d819d62d6e1f4168f9f8f6c8",
+    "threshold_policy": "668a18b9613a01fdb53cf7f56c3613cf9e011eddb43e909a15b21a3155868f24",
+    "weighted_threshold_policy": "7b967b02248534442fb9da2ebbb844310429df1449d4463e288a989ac883a676",
+    "session_policy": "a3c840f2e181424abca2153ca61ea48ce35f7ecd162acd88b325e2e5b3dd8132",
+    "spending_limit_policy": "dfd3d2e85678f5263bb79367c66b619891656cac674fdef6209bacd4efe4b66e",
+    "multi_token_spending_limit_policy": "6c481faba9a62bb12521f3fc1617e1d059538eed55ec5461473e426c407a71f2",
+    "parameter_scoped_policy": "315f3b856da197163b7ec8e7d6ed5488f4f9576eba4b120b229b9a810443a03e",
+    "recipient_allowlist_policy": "c93acfe6b7a250df24d3de7f84d4a15b3c6cf5aaef99b802649e27565cc158fc",
+    "fee_forwarder": "d6fd2e3d7d0dab4dfc35275e5d0b07e01b756966b6650f94a876bb557793f776",
+    "smart_account": "85f4e1d77f4f9efab5e8b3effb6d10719951d2355337ba459bc9593fb36fae18",
+    "timelock_vault": "07e04c1a0fdd0a1a9f2d99742608df835f4bb7813a3879be5f0168f7ae041f34",
+    "vesting_schedule": "7c6bda5c5bd3ed11296ab5a39477b6f727c317a85966c2de4476d05bfce55b67",
+    "factory_contract": "26c48c109685eab95eade21f146003f2003632aff16fd93fc2c14b0dc62c716c"
+  },
+  "factoryConfig": {
+    "smartAccountWasmHash": "85f4e1d77f4f9efab5e8b3effb6d10719951d2355337ba459bc9593fb36fae18",
+    "ed25519Verifier": "CAETENVJ67XXUMQQCKSU774S62TD6C4LDOYGJ3EY6XSTBLXNQZMZI6Q7",
+    "webauthnVerifier": "CANZCUBUIR5U5C5O5H3XAYI73C6HIBISMABUU4UGGHI2YDCCDS7G6KD5",
+    "thresholdPolicy": "CDQKM6NIZQT5AE5BU4XFEJ3NEHDN2A5PWC5PAXKVVS57GOM2W7Q4HSDK",
+    "approvedDefaultTokens": []
+  },
+  "feeForwarderConfig": {
+    "admin": "GCOWPY2RHD6Y764NAEIB2SMJITDJLAJ7X4WVAQWQQKQTPRNRQKMT2W5K",
+    "manager": "GCOWPY2RHD6Y764NAEIB2SMJITDJLAJ7X4WVAQWQQKQTPRNRQKMT2W5K",
+    "executors": [
+      "GBLDLFA2Y3RXGL3LZPFTZYDCAE5OZRUVDLBRWAZGA7ZRWT7BGSA7IHMT"
+    ],
+    "enabledFeeTokens": [
+      "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
+    ]
+  },
+  "contracts": {
+    "ed25519_verifier": {
+      "name": "ed25519_verifier",
+      "displayName": "Ed25519 Verifier",
+      "step": 1,
+      "phase": "verifiers",
+      "deployMode": "singleton",
+      "contractId": "CAETENVJ67XXUMQQCKSU774S62TD6C4LDOYGJ3EY6XSTBLXNQZMZI6Q7",
+      "wasmHash": "7ec21a870fd7aa6458fff6105fb67db526b54187424eb7687c778be9c5e97ade",
+      "wasmSize": 1656,
+      "artifactPath": "deployments/artifacts/ed25519_verifier-7ec21a870fd7aa6458fff6105fb67db526b54187424eb7687c778be9c5e97ade/ed25519_verifier.wasm",
+      "constructorArgs": null
+    },
+    "p256_verifier": {
+      "name": "p256_verifier",
+      "displayName": "P-256 Verifier",
+      "step": 1,
+      "phase": "verifiers",
+      "deployMode": "singleton",
+      "contractId": "CCOYRAC7JV263TGRCK6TZAGQ3WJU4WGZ7YLUW47I2HHKARX7QMQDU7TG",
+      "wasmHash": "9ab31b9466e9c88cfe091e111b7eef17653c884ac6c73afb6744ca525b64abb1",
+      "wasmSize": 2701,
+      "artifactPath": "deployments/artifacts/p256_verifier-9ab31b9466e9c88cfe091e111b7eef17653c884ac6c73afb6744ca525b64abb1/p256_verifier.wasm",
+      "constructorArgs": null
+    },
+    "secp256k1_verifier": {
+      "name": "secp256k1_verifier",
+      "displayName": "secp256k1 Verifier",
+      "step": 1,
+      "phase": "verifiers",
+      "deployMode": "singleton",
+      "contractId": "CDB66JIJH34HBOJ6V2OJ5IT3POXE2PPY6UNHFJNILVUFAMCLOIJZB57O",
+      "wasmHash": "9b65ede149796ec9bcc4669ed7d8e11e8675c734f0026f73b829e3c7ae1d1478",
+      "wasmSize": 4658,
+      "artifactPath": "deployments/artifacts/secp256k1_verifier-9b65ede149796ec9bcc4669ed7d8e11e8675c734f0026f73b829e3c7ae1d1478/secp256k1_verifier.wasm",
+      "constructorArgs": null
+    },
+    "webauthn_verifier": {
+      "name": "webauthn_verifier",
+      "displayName": "WebAuthn Verifier",
+      "step": 1,
+      "phase": "verifiers",
+      "deployMode": "singleton",
+      "contractId": "CANZCUBUIR5U5C5O5H3XAYI73C6HIBISMABUU4UGGHI2YDCCDS7G6KD5",
+      "wasmHash": "dc4a5393eb111f5d89848fdbc4c79ef914df1a70d819d62d6e1f4168f9f8f6c8",
+      "wasmSize": 12267,
+      "artifactPath": "deployments/artifacts/webauthn_verifier-dc4a5393eb111f5d89848fdbc4c79ef914df1a70d819d62d6e1f4168f9f8f6c8/webauthn_verifier.wasm",
+      "constructorArgs": null
+    },
+    "threshold_policy": {
+      "name": "threshold_policy",
+      "displayName": "Threshold Policy",
+      "step": 2,
+      "phase": "policies",
+      "deployMode": "singleton",
+      "contractId": "CDQKM6NIZQT5AE5BU4XFEJ3NEHDN2A5PWC5PAXKVVS57GOM2W7Q4HSDK",
+      "wasmHash": "668a18b9613a01fdb53cf7f56c3613cf9e011eddb43e909a15b21a3155868f24",
+      "wasmSize": 11203,
+      "artifactPath": "deployments/artifacts/threshold_policy-668a18b9613a01fdb53cf7f56c3613cf9e011eddb43e909a15b21a3155868f24/threshold_policy.wasm",
+      "constructorArgs": null
+    },
+    "weighted_threshold_policy": {
+      "name": "weighted_threshold_policy",
+      "displayName": "Weighted Threshold Policy",
+      "step": 2,
+      "phase": "policies",
+      "deployMode": "singleton",
+      "contractId": "CB3BKHAUKTZWLGFEE6YRKPDULFIFGHW4F7A4NQOAOOLSYVEF7KCQEOFJ",
+      "wasmHash": "7b967b02248534442fb9da2ebbb844310429df1449d4463e288a989ac883a676",
+      "wasmSize": 14422,
+      "artifactPath": "deployments/artifacts/weighted_threshold_policy-7b967b02248534442fb9da2ebbb844310429df1449d4463e288a989ac883a676/weighted_threshold_policy.wasm",
+      "constructorArgs": null
+    },
+    "session_policy": {
+      "name": "session_policy",
+      "displayName": "Session Policy",
+      "step": 2,
+      "phase": "policies",
+      "deployMode": "singleton",
+      "contractId": "CCDXI5DHJRX5ZS6HFT7ORZAK6FF3X4ADNCMQ363EJQF5UC5ESOS75J2O",
+      "wasmHash": "a3c840f2e181424abca2153ca61ea48ce35f7ecd162acd88b325e2e5b3dd8132",
+      "wasmSize": 10165,
+      "artifactPath": "deployments/artifacts/session_policy-a3c840f2e181424abca2153ca61ea48ce35f7ecd162acd88b325e2e5b3dd8132/session_policy.wasm",
+      "constructorArgs": null
+    },
+    "spending_limit_policy": {
+      "name": "spending_limit_policy",
+      "displayName": "Spending Limit Policy",
+      "step": 2,
+      "phase": "policies",
+      "deployMode": "singleton",
+      "contractId": "CDK44EDWIUM6JTSAHPAMBFNMICGQLTBGUD3LAP7NF47Q6VBVUSPSCJIL",
+      "wasmHash": "dfd3d2e85678f5263bb79367c66b619891656cac674fdef6209bacd4efe4b66e",
+      "wasmSize": 14174,
+      "artifactPath": "deployments/artifacts/spending_limit_policy-dfd3d2e85678f5263bb79367c66b619891656cac674fdef6209bacd4efe4b66e/spending_limit_policy.wasm",
+      "constructorArgs": null
+    },
+    "multi_token_spending_limit_policy": {
+      "name": "multi_token_spending_limit_policy",
+      "displayName": "Multi-Token Spending Limit Policy",
+      "step": 2,
+      "phase": "policies",
+      "deployMode": "singleton",
+      "contractId": "CABX7KCI2S6QH3SG6TBFG3XUKNBWIBPDVRXSECJSRRZQQUYXNVVKO44L",
+      "wasmHash": "6c481faba9a62bb12521f3fc1617e1d059538eed55ec5461473e426c407a71f2",
+      "wasmSize": 17982,
+      "artifactPath": "deployments/artifacts/multi_token_spending_limit_policy-6c481faba9a62bb12521f3fc1617e1d059538eed55ec5461473e426c407a71f2/multi_token_spending_limit_policy.wasm",
+      "constructorArgs": null
+    },
+    "parameter_scoped_policy": {
+      "name": "parameter_scoped_policy",
+      "displayName": "Parameter-Scoped Policy",
+      "step": 2,
+      "phase": "policies",
+      "deployMode": "singleton",
+      "contractId": "CDFAKXVOEQII5TRPV43UHUKSPPMCWHKBQIQPFBL6IGXD273BN3HIFE6S",
+      "wasmHash": "315f3b856da197163b7ec8e7d6ed5488f4f9576eba4b120b229b9a810443a03e",
+      "wasmSize": 14125,
+      "artifactPath": "deployments/artifacts/parameter_scoped_policy-315f3b856da197163b7ec8e7d6ed5488f4f9576eba4b120b229b9a810443a03e/parameter_scoped_policy.wasm",
+      "constructorArgs": null
+    },
+    "recipient_allowlist_policy": {
+      "name": "recipient_allowlist_policy",
+      "displayName": "Recipient Allowlist Policy",
+      "step": 2,
+      "phase": "policies",
+      "deployMode": "singleton",
+      "contractId": "CDDEJH4YG2ANAGSNXINGW3K3JQM5D7QHA46VSQHTX6PPMHNZGL3HQWO4",
+      "wasmHash": "c93acfe6b7a250df24d3de7f84d4a15b3c6cf5aaef99b802649e27565cc158fc",
+      "wasmSize": 14636,
+      "artifactPath": "deployments/artifacts/recipient_allowlist_policy-c93acfe6b7a250df24d3de7f84d4a15b3c6cf5aaef99b802649e27565cc158fc/recipient_allowlist_policy.wasm",
+      "constructorArgs": null
+    },
+    "fee_forwarder": {
+      "name": "fee_forwarder",
+      "displayName": "Fee Forwarder",
+      "step": 3,
+      "phase": "fee_forwarder",
+      "deployMode": "singleton",
+      "contractId": "CB6KFDFN7CXIOSBOEXABOX6KPRK4X6VMPSDWCGYP564JXGN2LIH2QPWI",
+      "wasmHash": "d6fd2e3d7d0dab4dfc35275e5d0b07e01b756966b6650f94a876bb557793f776",
+      "wasmSize": 21761,
+      "artifactPath": "deployments/artifacts/fee_forwarder-d6fd2e3d7d0dab4dfc35275e5d0b07e01b756966b6650f94a876bb557793f776/fee_forwarder.wasm",
+      "constructorArgs": {
+        "admin": "GCOWPY2RHD6Y764NAEIB2SMJITDJLAJ7X4WVAQWQQKQTPRNRQKMT2W5K",
+        "manager": "GCOWPY2RHD6Y764NAEIB2SMJITDJLAJ7X4WVAQWQQKQTPRNRQKMT2W5K",
+        "executors": [
+          "GBLDLFA2Y3RXGL3LZPFTZYDCAE5OZRUVDLBRWAZGA7ZRWT7BGSA7IHMT"
+        ]
+      }
+    },
+    "smart_account": {
+      "name": "smart_account",
+      "displayName": "Latch Smart Account",
+      "step": 4,
+      "phase": "wasm_installs",
+      "deployMode": "wasm_only",
+      "contractId": null,
+      "wasmHash": "85f4e1d77f4f9efab5e8b3effb6d10719951d2355337ba459bc9593fb36fae18",
+      "wasmSize": 44644,
+      "artifactPath": "deployments/artifacts/smart_account-85f4e1d77f4f9efab5e8b3effb6d10719951d2355337ba459bc9593fb36fae18/smart_account.wasm",
+      "constructorArgs": null
+    },
+    "timelock_vault": {
+      "name": "timelock_vault",
+      "displayName": "Timelock Vault template",
+      "step": 4,
+      "phase": "wasm_installs",
+      "deployMode": "wasm_only",
+      "contractId": null,
+      "wasmHash": "07e04c1a0fdd0a1a9f2d99742608df835f4bb7813a3879be5f0168f7ae041f34",
+      "wasmSize": 5309,
+      "artifactPath": "deployments/artifacts/timelock_vault-07e04c1a0fdd0a1a9f2d99742608df835f4bb7813a3879be5f0168f7ae041f34/timelock_vault.wasm",
+      "constructorArgs": null
+    },
+    "vesting_schedule": {
+      "name": "vesting_schedule",
+      "displayName": "Vesting Schedule template",
+      "step": 4,
+      "phase": "wasm_installs",
+      "deployMode": "wasm_only",
+      "contractId": null,
+      "wasmHash": "7c6bda5c5bd3ed11296ab5a39477b6f727c317a85966c2de4476d05bfce55b67",
+      "wasmSize": 9099,
+      "artifactPath": "deployments/artifacts/vesting_schedule-7c6bda5c5bd3ed11296ab5a39477b6f727c317a85966c2de4476d05bfce55b67/vesting_schedule.wasm",
+      "constructorArgs": null
+    },
+    "factory_contract": {
+      "name": "factory_contract",
+      "displayName": "Account Factory",
+      "step": 5,
+      "phase": "account_factory",
+      "deployMode": "singleton",
+      "contractId": "CDMBQXX3F6WHUNFPJN6CWR4U6EAMJTOWVPTJFUQ32J3EHQXVVQLN2H4I",
+      "wasmHash": "26c48c109685eab95eade21f146003f2003632aff16fd93fc2c14b0dc62c716c",
+      "wasmSize": 8379,
+      "artifactPath": "deployments/artifacts/factory_contract-26c48c109685eab95eade21f146003f2003632aff16fd93fc2c14b0dc62c716c/factory_contract.wasm",
+      "constructorArgs": {
+        "smart_account_wasm_hash": "85f4e1d77f4f9efab5e8b3effb6d10719951d2355337ba459bc9593fb36fae18",
+        "ed25519_verifier": "CAETENVJ67XXUMQQCKSU774S62TD6C4LDOYGJ3EY6XSTBLXNQZMZI6Q7",
+        "webauthn_verifier": "CANZCUBUIR5U5C5O5H3XAYI73C6HIBISMABUU4UGGHI2YDCCDS7G6KD5",
+        "threshold_policy": "CDQKM6NIZQT5AE5BU4XFEJ3NEHDN2A5PWC5PAXKVVS57GOM2W7Q4HSDK",
+        "approved_default_tokens": []
+      }
+    }
+  },
+  "smokeTest": {
+    "status": "not_run",
+    "derivedAccountAddress": null,
+    "deployedAccountAddress": null,
+    "accountSalt": null,
+    "verifiedAt": null
+  }
+}
