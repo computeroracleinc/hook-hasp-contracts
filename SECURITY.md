@@ -2,55 +2,78 @@
 
 ## Reporting a Vulnerability
 
-If you discover a security vulnerability in any contract in this repository,
-please report it privately by email to **superfranky@3k1labs.com** rather than
-opening a public issue. Include:
+If you discover a security vulnerability in any contract or package in this
+repository, please report it privately rather than opening a public issue:
+
+- **Email:** **superfranky@3k1labs.com**
+- **GitHub Private Vulnerability Reporting:** Use the repository's **Security
+  -> Advisories -> Report a vulnerability** tab.
+- **PGP Encryption:** If your report contains sensitive exploit details, you
+  may request our PGP public key via email or encrypt to the maintainer key
+  published in the repository security advisory contact.
+
+Please include:
 
 - A description of the vulnerability and its potential impact.
-- Steps to reproduce, or a proof of concept if you have one.
-- The affected contract(s) and, if known, the affected function(s).
+- Steps to reproduce, or a proof of concept (PoC) if you have one.
+- The affected contract(s) / package(s) and, if known, the affected function(s).
 
-We'll acknowledge your report as soon as we can and keep you updated as we
-investigate and fix the issue. Please give us a reasonable amount of time to
-address the report before any public disclosure.
+### Response SLAs & Coordinated Disclosure
+
+| Milestone | Target SLA |
+|---|---|
+| Initial acknowledgment | `< 48 hours` |
+| Triage & severity classification | `< 5 business days` |
+| Status updates | Every `7 days` until resolution |
+| Coordinated disclosure window | `90 days` from acknowledgment (or earlier by mutual agreement once a fix is deployed) |
 
 ## Scope
 
-This policy covers every deployable contract crate in this repository's Cargo
-workspace:
+### In-Scope Assets
 
-- `latch-smart-account` — the account contract itself, including its
-  self-authorized `upgrade()` and `deploy_contract` entrypoints.
-- `account-factory/contracts/factory-contract` — the `dummy-*` crates beside
-  it are test fixtures only.
-- `latch-verifiers/*` — `ed25519-verifier`, `p256-verifier`,
-  `secp256k1-verifier`, `webauthn-verifier`.
-- `policies/*` — `threshold-policy`, `weighted-threshold-policy`,
-  `session-policy`, `spending-limit-policy`,
-  `multi-token-spending-limit-policy`, `parameter-scoped-policy`,
-  `recipient-allowlist-policy`.
-- `fee-forwarder` — the permissioned relayer-sponsorship contract, including
-  its admin / manager / executor role handling.
-- `templates/*` — `timelock-vault`, `vesting-schedule`. These are reference
-  contracts that users deploy for themselves rather than Latch-operated
-  singletons, but a bug in one still puts funds at risk, so please report it
-  here too.
+| Asset / Crate | Category | Network / Status |
+|---|---|---|
+| `latch-smart-account` | Core Smart Account (`__check_auth`, `upgrade()`, `deploy_contract`) | Testnet / Pre-Mainnet |
+| `account-factory/contracts/factory-contract` | Account Factory & salt derivation | Testnet / Pre-Mainnet |
+| `latch-verifiers/ed25519-verifier`, `p256-verifier`, `secp256k1-verifier`, `webauthn-verifier` | Signature Verifiers | Testnet / Pre-Mainnet |
+| `policies/threshold-policy`, `weighted-threshold-policy`, `session-policy`, `parameter-scoped-policy`, `spending-limit-policy`, `multi-token-spending-limit-policy`, `recipient-allowlist-policy`, `rate-limit-policy`, `composite-policy` | Authorization Policies | Testnet / Pre-Mainnet |
+| `fee-forwarder` | Gasless Relayer Sponsorship (`admin` / `manager` / `executor`) | Testnet / Pre-Mainnet |
+| `templates/timelock-vault`, `templates/vesting-schedule` | User-deployed Reference Templates | Testnet / Pre-Mainnet |
+| `sdk/`, `client/` | Off-chain TypeScript SDK & error-parser/client packages | Pre-Mainnet |
 
-`demo/modified-ed25519-verifier` is a worked reference that is explicitly not
-meant to be deployed. Reports against it are still welcome, but it is not a
-production surface.
+### Out-of-Scope Assets
 
-Vulnerabilities in upstream dependencies (e.g. OpenZeppelin's
-[stellar-contracts](https://github.com/OpenZeppelin/stellar-contracts), or the
-Soroban SDK / host itself) should be reported directly to their respective
-maintainers, not to us — though we'd still appreciate a heads-up if it affects
-how we use them.
+- `demo/` (including `demo/modified-ed25519-verifier` and `demo/webauthn-passkey`) — reference/demo code, never deployed to production.
+- `account-factory/contracts/dummy-account`, `account-factory/contracts/dummy-singleton` — test-only fixtures.
+- Upstream dependencies (`OpenZeppelin/stellar-contracts`, `soroban-sdk`, Stellar host) — report directly to their respective maintainers, though we appreciate a heads-up if it affects our integration.
+- Issues already documented in [`docs/AUDIT_SCOPE.md`](docs/AUDIT_SCOPE.md) under *Known and accepted risks*.
+
+## Soroban Smart-Account Severity Rubric
+
+| Severity | Examples |
+|---|---|
+| **Critical** | Unauthorized fund theft; bypass of `__check_auth`, `threshold-policy`, or `weighted-threshold-policy`; arbitrary self-upgrade takeover (`upgrade()`); `fee-forwarder` treasury drain. |
+| **High** | Permanent account bricking / loss of funds; denial of recovery; signature malleability bypass in any verifier; bypass of `spending-limit-policy`, `session-policy`, or `parameter-scoped-policy`. |
+| **Medium** | Temporary DoS of account/relayer operations; griefing of `fee-forwarder` gas sponsorship; incorrect event emission or state-pruning edge cases without direct fund loss. |
+| **Low** | Informational findings, gas/TTL optimization issues, or non-exploitable edge cases in off-chain `sdk/` or `client/` helpers. |
+
+## Bug Bounty Program
+
+A formal Bug Bounty Program is specified in [`docs/BUG_BOUNTY_SPEC.md`](docs/BUG_BOUNTY_SPEC.md) and will be activated upon Mainnet launch.
 
 ## Status
 
+**Current Status:** Pre-Audit / Testnet (see [`docs/AUDIT_SCOPE.md`](docs/AUDIT_SCOPE.md)).
+
 This project has not yet undergone an external security audit. Treat it as
 early-stage software: do not deploy it to hold real value without your own
-independent review. This will be updated once an audit has taken place.
+independent review.
+
+<!-- Post-Audit Status Template (update upon audit completion):
+**Audit Status:** Audited by `<Auditor Name>` (commit `<tag/sha>`, `<YYYY-MM-DD>`).
+- **Report:** `<link to published audit report>`
+- **Findings:** `<X Critical, Y High, Z Medium, W Low — all resolved/acknowledged>`
+-->
 
 ## Automated Anti-Malware & Supply-Chain Safety Checks
 
