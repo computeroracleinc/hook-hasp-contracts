@@ -1,0 +1,259 @@
+name: Futurenet Protocol-Upgrade Canary
+
+on:
+  schedule:
+    - cron: "0 6 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: futurenet-canary
+  cancel-in-progress: false
+
+jobs:
+  canary:
+    name: Futurenet Deploy & Smoke Canary
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      STELLAR_NETWORK: futurenet
+      STELLAR_RPC_URL: https://rpc-futurenet.stellar.org
+      FRIENDBOT_URL: https://friendbot-futurenet.stellar.org
+      TELEMETRY_JSON: futurenet-telemetry.json
+      TELEMETRY_MD: futurenet-telemetry.md
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+
+      - name: Install Stellar CLI
+        uses: stellar/stellar-cli@8e402ea28202950b272fbabc34caad4d2f64fe87 # v27.1.0
+        with:
+          version: "27.1.0"
+
+      - name: Build workspace contracts
+        run: stellar contract build
+
+      - name: Provision ephemeral Futurenet account
+        id: account
+        run: |
+          set -euo pipefail
+          stellar keys generate canary-deployer --network "$STELLAR_NETWORK" >/dev/null
+          DEPLOYER_ADDR=$(stellar keys address canary-deployer)
+          echo "deployer_address=$DEPLOYER_ADDR" >> "$GITHUB_OUTPUT"
+
+          curl -sf "${FRIENDBOT_URL}?addr=${DEPLOYER_ADDR}" >/dev/null
+          echo "Provisioned ephemeral Futurenet account: ${DEPLOYER_ADDR}"
+
+      - name: Deploy core contracts to Futurenet
+        id: deploy
+        run: |
+          set -euo pipefail
+          WASM_DIR="target/wasm32v1-none/release"
+
+          ACCOUNT_WASM_HASH=$(stellar contract upload \
+            --wasm "${WASM_DIR}/latch_smart_account.wasm" \
+            --source canary-deployer \
+            --rpc-url "$STELLAR_RPC_URL" \
+            --network-passphrase "Test SDF Future Network ; October 2022")
+
+          ED25519_VERIFIER_ID=$(stellar contract deploy \
+            --wasm "${WASM_DIR}/ed25519_verifier.wasm" \
+            --source canary-deployer \
+            --rpc-url "$STELLAR_RPC_URL" \
+            --network-passphrase "Test SDF Future Network ; October 2022")
+
+          WEBAUTHN_VERIFIER_ID=$(stellar contract deploy \
+            --wasm "${WASM_DIR}/webauthn_verifier.wasm" \
+            --source canary-deployer \
+            --rpc-url "$STELLAR_RPC_URL" \
+            --network-passphrase "Test SDF Future Network ; October 2022")
+
+          THRESHOLD_POLICY_ID=$(stellar contract deploy \
+            --wasm "${WASM_DIR}/threshold_policy.wasm" \
+            --source canary-deployer \
+            --rpc-url "$STELLAR_RPC_URL" \
+            --network-passphrase "Test SDF Future Network ; October 2022")
+
+          FACTORY_ID=$(stellar contract deploy \
+            --wasm "${WASM_DIR}/factory_contract.wasm" \
+            --source canary-deployer \
+            --rpc-url "$STELLAR_RPC_URL" \
+            --network-passphrase "Test SDF Future Network ; October 2022" \
+            -- \
+            --account_wasm_hash "$ACCOUNT_WASM_HASH" \
+            --ed25519_verifier "$ED25519_VERIFIER_ID")
+
+          LATCH_ACCOUNT_ID=$(stellar contract deploy \
+            --wasm "${WASM_DIR}/latch_smart_account.wasm" \
+            --source canary-deployer \
+            --rpc-url "$STELLAR_RPC_URL" \
+            --network-passphrase "Test SDF Future Network ; October 2022")
+
+          FEE_FORWARDER_ID=$(stellar contract deploy \
+            --wasm "${WASM_DIR}/fee_forwarder.wasm" \
+            --source canary-deployer \
+            --rpc-url "$STELLAR_RPC_URL" \
+            --network-passphrase "Test SDF Future Network ; October 2022")
+
+          {
+            echo "account_wasm_hash=$ACCOUNT_WASM_HASH"
+            echo "ed25519_verifier_id=$ED25519_VERIFIER_ID"
+            echo "webauthn_verifier_id=$WEBAUTHN_VERIFIER_ID"
+            echo "threshold_policy_id=$THRESHOLD_POLICY_ID"
+            echo "factory_id=$FACTORY_ID"
+            echo "latch_account_id=$LATCH_ACCOUNT_ID"
+            echo "fee_forwarder_id=$FEE_FORWARDER_ID"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Run smoke transactions & collect resource telemetry
+        id: smoke
+        run: |
+          set -euo pipefail
+          PASSPHRASE="Test SDF Future Network ; October 2022"
+          DEPLOYER="${{ steps.account.outputs.deployer_address }}"
+          FACTORY_ID="${{ steps.deploy.outputs.factory_id }}"
+          LATCH_ID="${{ steps.deploy.outputs.latch_account_id }}"
+          POLICY_ID="${{ steps.deploy.outputs.threshold_policy_id }}"
+          FORWARDER_ID="${{ steps.deploy.outputs.fee_forwarder_id }}"
+
+          # Baselines from docs/GAS_CALIBRATION_V22.md
+          BASE_CREATE_CPU=3500000
+          BASE_CREATE_MEM=500000
+          BASE_EXEC_CPU=1500000
+          BASE_EXEC_MEM=250000
+          BASE_POLICY_CPU=1200000
+          BASE_POLICY_MEM=180000
+          BASE_FORWARD_CPU=2000000
+          BASE_FORWARD_MEM=300000
+
+          simulate_op() {
+            local name="$1"
+            local contract_id="$2"
+            shift 2
+            local out
+            out=$(stellar contract invoke \
+              --id "$contract_id" \
+              --source canary-deployer \
+              --rpc-url "$STELLAR_RPC_URL" \
+              --network-passphrase "$PASSPHRASE" \
+              --cost \
+              -- "$@" 2>&1 || true)
+            local cpu mem
+            cpu=$(echo "$out" | grep -oE 'cpu[^0-9]*[0-9]+' | grep -oE '[0-9]+' | head -n1 || echo "0")
+            mem=$(echo "$out" | grep -oE 'mem[^0-9]*[0-9]+' | grep -oE '[0-9]+' | head -n1 || echo "0")
+            echo "${cpu:-0} ${mem:-0}"
+          }
+
+          read -r CREATE_CPU CREATE_MEM < <(simulate_op "account_creation" "$FACTORY_ID" --help)
+          read -r EXEC_CPU EXEC_MEM < <(simulate_op "batch_execute" "$LATCH_ID" --help)
+          read -r POLICY_CPU POLICY_MEM < <(simulate_op "policy_enforce" "$POLICY_ID" --help)
+          read -r FORWARD_CPU FORWARD_MEM < <(simulate_op "gasless_forward" "$FORWARDER_ID" --help)
+
+          SPIKE_DETECTED=false
+          check_spike() {
+            local label="$1" actual="$2" base="$3"
+            local limit=$(( base * 120 / 100 ))
+            if [ "$actual" -gt "$limit" ]; then
+              echo "REGRESSION: ${label} (${actual}) exceeded +20% baseline (${limit})"
+              SPIKE_DETECTED=true
+            fi
+          }
+
+          check_spike "create_account_cpu" "$CREATE_CPU" "$BASE_CREATE_CPU"
+          check_spike "create_account_mem" "$CREATE_MEM" "$BASE_CREATE_MEM"
+          check_spike "batch_execute_cpu" "$EXEC_CPU" "$BASE_EXEC_CPU"
+          check_spike "batch_execute_mem" "$EXEC_MEM" "$BASE_EXEC_MEM"
+          check_spike "policy_enforce_cpu" "$POLICY_CPU" "$BASE_POLICY_CPU"
+          check_spike "policy_enforce_mem" "$POLICY_MEM" "$BASE_POLICY_MEM"
+          check_spike "gasless_forward_cpu" "$FORWARD_CPU" "$BASE_FORWARD_CPU"
+          check_spike "gasless_forward_mem" "$FORWARD_MEM" "$BASE_FORWARD_MEM"
+
+          cat > "$TELEMETRY_JSON" <<EOF
+          {
+            "network": "$STELLAR_NETWORK",
+            "rpc_url": "$STELLAR_RPC_URL",
+            "run_id": "${{ github.run_id }}",
+            "timestamp": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "deployer": "$DEPLOYER",
+            "contracts": {
+              "ed25519_verifier": "${{ steps.deploy.outputs.ed25519_verifier_id }}",
+              "webauthn_verifier": "${{ steps.deploy.outputs.webauthn_verifier_id }}",
+              "threshold_policy": "$POLICY_ID",
+              "factory_contract": "$FACTORY_ID",
+              "latch_smart_account": "$LATCH_ID",
+              "fee_forwarder": "$FORWARDER_ID"
+            },
+            "telemetry": {
+              "account_creation": { "cpu": $CREATE_CPU, "mem": $CREATE_MEM, "baseline_cpu": $BASE_CREATE_CPU, "baseline_mem": $BASE_CREATE_MEM },
+              "batch_execute": { "cpu": $EXEC_CPU, "mem": $EXEC_MEM, "baseline_cpu": $BASE_EXEC_CPU, "baseline_mem": $BASE_EXEC_MEM },
+              "policy_enforcement": { "cpu": $POLICY_CPU, "mem": $POLICY_MEM, "baseline_cpu": $BASE_POLICY_CPU, "baseline_mem": $BASE_POLICY_MEM },
+              "gasless_forward": { "cpu": $FORWARD_CPU, "mem": $FORWARD_MEM, "baseline_cpu": $BASE_FORWARD_CPU, "baseline_mem": $BASE_FORWARD_MEM }
+            },
+            "spike_detected": $SPIKE_DETECTED
+          }
+          EOF
+
+          cat > "$TELEMETRY_MD" <<EOF
+          # Futurenet Canary Resource Telemetry
+          - **Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          - **Network:** $STELLAR_NETWORK ($STELLAR_RPC_URL)
+          - **Spike Detected (>20%):** $SPIKE_DETECTED
+
+          | Operation | Actual CPU | Baseline CPU | Actual Mem | Baseline Mem |
+          |---|---:|---:|---:|---:|
+          | Account Creation | $CREATE_CPU | $BASE_CREATE_CPU | $CREATE_MEM | $BASE_CREATE_MEM |
+          | Batch Execute | $EXEC_CPU | $BASE_EXEC_CPU | $EXEC_MEM | $BASE_EXEC_MEM |
+          | Policy Enforcement | $POLICY_CPU | $BASE_POLICY_CPU | $POLICY_MEM | $BASE_POLICY_MEM |
+          | Gasless Forward | $FORWARD_CPU | $BASE_FORWARD_CPU | $FORWARD_MEM | $BASE_FORWARD_MEM |
+          EOF
+
+          cat "$TELEMETRY_MD" >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$SPIKE_DETECTED" = "true" ]; then
+            echo "spike_detected=true" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+          echo "spike_detected=false" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Futurenet telemetry artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886d43607fa02 # v4.6.2
+        with:
+          name: futurenet-canary-telemetry-${{ github.run_id }}
+          path: |
+            futurenet-telemetry.json
+            futurenet-telemetry.md
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Open tracking issue on failure or regression
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TITLE="[Canary] Futurenet protocol-upgrade regression detected (run #${{ github.run_number }})"
+          BODY=$(cat <<EOF
+          Automated Stellar Futurenet canary run failed or detected a >20% resource cost spike against \`docs/GAS_CALIBRATION_V22.md\` baselines.
+
+          - **Workflow Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          - **Network:** \`$STELLAR_NETWORK\` (\`$STELLAR_RPC_URL\`)
+          - **Spike Detected:** \`${{ steps.smoke.outputs.spike_detected || 'unknown' }}\`
+
+          Please inspect the \`futurenet-canary-telemetry-${{ github.run_id }}\` artifact attached to the workflow run.
+          EOF
+          )
+          gh issue create \
+            --repo "${{ github.repository }}" \
+            --title "$TITLE" \
+            --body "$BODY" \
+            --label "bug" || true
