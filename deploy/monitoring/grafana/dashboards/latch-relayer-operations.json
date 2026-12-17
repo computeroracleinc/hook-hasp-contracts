@@ -1,0 +1,143 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 0,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "id": 1,
+      "title": "Quote Latency (p50 / p95 / p99)",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum(rate(latch_relayer_quote_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p50",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(latch_relayer_quote_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p95",
+          "refId": "B"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum(rate(latch_relayer_quote_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p99",
+          "refId": "C"
+        }
+      ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "id": 2,
+      "title": "Sponsorship Success vs Failure Rate",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "sum(rate(latch_relayer_sponsorship_total{status=\"success\"}[5m]))",
+          "legendFormat": "Success/s",
+          "refId": "A"
+        },
+        {
+          "expr": "sum(rate(latch_relayer_sponsorship_total{status=\"error\"}[5m]))",
+          "legendFormat": "Error/s",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 8 },
+      "id": 3,
+      "title": "Executor XLM Balances",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "latch_relayer_executor_xlm_balance",
+          "legendFormat": "{{executor}} ({{network}})",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": { "unit": "d" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 4, "x": 8, "y": 8 },
+      "id": 4,
+      "title": "Executor XLM Runway (Days)",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "latch_relayer_executor_xlm_balance / clamp_min(rate(latch_relayer_xlm_burn_total[1h]) * 86400, 1e-9)",
+          "legendFormat": "{{executor}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 8, "x": 12, "y": 8 },
+      "id": 5,
+      "title": "Fee-Token Revenue vs XLM Burn",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "sum(rate(latch_relayer_fee_token_revenue_total[5m])) by (token)",
+          "legendFormat": "Revenue ({{token}})",
+          "refId": "A"
+        },
+        {
+          "expr": "sum(rate(latch_relayer_xlm_burn_total[5m]))",
+          "legendFormat": "XLM Burn",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "options": { "0": { "text": "CLOSED", "color": "green" }, "1": { "text": "OPEN", "color": "red" } }, "type": "value" }
+          ]
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 4, "x": 20, "y": 8 },
+      "id": 6,
+      "title": "Circuit Breaker Status",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "latch_relayer_circuit_breaker_open",
+          "legendFormat": "{{network}}",
+          "refId": "A"
+        }
+      ]
+    }
+  ],
+  "schemaVersion": 39,
+  "tags": ["hook-hasp", "relayer"],
+  "templating": {
+    "list": [
+      {
+        "current": { "selected": false, "text": "Prometheus", "value": "Prometheus" },
+        "hide": 0,
+        "name": "DS_PROMETHEUS",
+        "query": "prometheus",
+        "type": "datasource"
+      }
+    ]
+  },
+  "time": { "from": "now-1h", "to": "now" },
+  "title": "Latch Relayer Operations",
+  "uid": "latch-relayer-ops"
+}

@@ -1,0 +1,66 @@
+groups:
+  - name: hook-hasp-relayer
+    rules:
+      - alert: ExecutorXLMLow
+        expr: latch_relayer_executor_xlm_balance < 100
+        for: 5m
+        labels:
+          severity: critical
+          component: relayer
+        annotations:
+          summary: "Executor XLM balance below 100 XLM ({{ $value }} XLM)"
+          description: "Relayer executor {{ $labels.executor }} on {{ $labels.network }} has {{ $value }} XLM remaining, risking failed gasless sponsorships."
+          runbook_url: "https://github.com/computeroracleinc/hook-hasp-contracts/blob/main/deploy/monitoring/RUNBOOK.md#executorxlmlow"
+
+      - alert: CircuitBreakerTripped
+        expr: latch_relayer_circuit_breaker_open == 1
+        for: 1m
+        labels:
+          severity: critical
+          component: relayer
+        annotations:
+          summary: "Relayer circuit breaker tripped ({{ $labels.network }})"
+          description: "Latch relayer circuit breaker is open on {{ $labels.network }}; gasless sponsorship is halted."
+          runbook_url: "https://github.com/computeroracleinc/hook-hasp-contracts/blob/main/deploy/monitoring/RUNBOOK.md#circuitbreakertripped"
+
+      - alert: RelayerErrorRateSpike
+        expr: |
+          (
+            sum(rate(latch_relayer_sponsorship_total{status="error"}[5m])) by (network)
+            /
+            clamp_min(sum(rate(latch_relayer_sponsorship_total[5m])) by (network), 1e-9)
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+          component: relayer
+        annotations:
+          summary: "Relayer sponsorship error rate > 5% ({{ $value | humanizePercentage }})"
+          description: "Relayer sponsorship error rate on {{ $labels.network }} has exceeded 5% over the last 5 minutes."
+          runbook_url: "https://github.com/computeroracleinc/hook-hasp-contracts/blob/main/deploy/monitoring/RUNBOOK.md#relayererrorratespike"
+
+  - name: hook-hasp-indexer
+    rules:
+      - alert: IndexerLagHigh
+        expr: (soroban_chain_tip_ledger - soroban_indexer_indexed_ledger) > 20
+        for: 3m
+        labels:
+          severity: critical
+          component: indexer
+        annotations:
+          summary: "Indexer ledger lag > 20 ledgers ({{ $value }} ledgers)"
+          description: "Soroban event indexer on {{ $labels.network }} is lagging behind chain tip by {{ $value }} ledgers."
+          runbook_url: "https://github.com/computeroracleinc/hook-hasp-contracts/blob/main/deploy/monitoring/RUNBOOK.md#indexerlaghigh"
+
+  - name: hook-hasp-ttl
+    rules:
+      - alert: SingletonTTLCritical
+        expr: soroban_contract_ttl_remaining_days{role=~"singleton|factory"} < 14
+        for: 10m
+        labels:
+          severity: critical
+          component: ttl-keeper
+        annotations:
+          summary: "Singleton/Factory TTL < 14 days ({{ $value }} days)"
+          description: "Contract {{ $labels.contract_id }} ({{ $labels.role }}) on {{ $labels.network }} has {{ $value }} days of TTL remaining."
+          runbook_url: "https://github.com/computeroracleinc/hook-hasp-contracts/blob/main/deploy/monitoring/RUNBOOK.md#singletonttlcritical"

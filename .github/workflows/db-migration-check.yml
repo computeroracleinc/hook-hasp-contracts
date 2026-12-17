@@ -1,0 +1,106 @@
+name: DB Migration Check
+
+on:
+  pull_request:
+    paths:
+      - 'migrations/**'
+      - '.github/workflows/db-migration-check.yml'
+  workflow_dispatch:
+
+jobs:
+  migration-verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hook_hasp_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/hook_hasp_test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Lint SQL migrations for dangerous locks
+        run: |
+          if [ ! -d "migrations" ]; then
+            echo "No migrations/ directory found; skipping lint."
+            exit 0
+          fi
+
+          errors=0
+          while IFS= read -r -d '' file; do
+            # Flag ADD COLUMN ... NOT NULL without DEFAULT
+            if grep -iE 'ADD[[:space:]]+COLUMN[[:space:]]+.*NOT[[:space:]]+NULL' "$file" | grep -iqvE 'DEFAULT'; then
+              echo "::error file=$file::Unsafe lock: ADD COLUMN ... NOT NULL without DEFAULT"
+              errors=$((errors + 1))
+            fi
+            # Flag non-concurrent CREATE INDEX
+            if grep -iE 'CREATE[[:space:]]+(UNIQUE[[:space:]]+)?INDEX[[:space:]]+' "$file" | grep -iqvE 'CONCURRENTLY'; then
+              echo "::error file=$file::Unsafe lock: CREATE INDEX without CONCURRENTLY"
+              errors=$((errors + 1))
+            fi
+          done < <(find migrations -type f -name '*.sql' -print0 | sort -z)
+
+          if [ "$errors" -gt 0 ]; then
+            echo "Found $errors lock-unsafe SQL migration(s)."
+            exit 1
+          fi
+          echo "SQL lock-safety lint passed."
+
+      - name: Verify migrations (up -> down -> up) and schema snapshot
+        run: |
+          if [ ! -d "migrations" ]; then
+            echo "No migrations/ directory found; skipping migration run."
+            exit 0
+          fi
+
+          mapfile -t up_files < <(find migrations -type f \( -name '*.up.sql' -o -name 'up.sql' \) | sort)
+          if [ "${#up_files[@]}" -eq 0 ]; then
+            echo "No up migration files found."
+            exit 0
+          fi
+
+          echo "Applying all up migrations..."
+          for f in "${up_files[@]}"; do
+            echo "-> $f"
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"
+          done
+
+          pg_dump --schema-only --no-owner --no-privileges "$DATABASE_URL" > /tmp/schema_after_up.sql
+
+          latest_up="${up_files[-1]}"
+          latest_down="${latest_up%.up.sql}.down.sql"
+          if [ "$latest_down" = "$latest_up" ]; then
+            latest_down="$(dirname "$latest_up")/down.sql"
+          fi
+
+          if [ ! -f "$latest_down" ]; then
+            echo "::error::Missing down migration for $latest_up (expected $latest_down)"
+            exit 1
+          fi
+
+          echo "Rolling back latest migration: $latest_down"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$latest_down"
+
+          echo "Re-applying latest migration: $latest_up"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$latest_up"
+
+          pg_dump --schema-only --no-owner --no-privileges "$DATABASE_URL" > /tmp/schema_after_reup.sql
+          diff -u /tmp/schema_after_up.sql /tmp/schema_after_reup.sql
+          echo "Migration up -> down -> up and schema snapshot diff passed."
