@@ -12,4 +12,4 @@ A "personal contract" template that implements linear and cliff-based token vest
 
 ## Specification
 
-See [`docs/vesting-schedule-spec.md`](../../docs/vesting-schedule-spec.md) for full architectural specification, mathematical formulas, error codes, and events.
+See [`docs/vesting-schedule-spec.md`](../../docs/vesting-schedule-spec.md) for full architectural specification, mathematical formulas, error codes, and events, and [`docs/SATELLITE_TEMPLATES_GUIDE.md`](../../docs/SATELLITE_TEMPLATES_GUIDE.md) for worked ledger-math examples and CLI/SDK deployment recipes.
