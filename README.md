@@ -157,6 +157,7 @@ stellar contract build                                       # WASM build
 
 Planning, spec, and process docs live in [`docs/`](docs/):
 
+- [`docs/TROUBLESHOOTING_FAQ.md`](docs/TROUBLESHOOTING_FAQ.md) — Top 25+ build, deployment, runtime, WebAuthn, and architecture issues with exact fixes
 - [`docs/AUDIT_SCOPE.md`](docs/AUDIT_SCOPE.md) — What the external audit covers, the `audit-v1` baseline, and known accepted risks
 - [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) — Latch STRIDE assessment, dataflow diagrams and residual risks
 - [`docs/TEST_EVIDENCE.md`](docs/TEST_EVIDENCE.md) — Executed test / build / lint results and integration coverage limits
@@ -169,7 +170,8 @@ Planning, spec, and process docs live in [`docs/`](docs/):
 ## Contributing
 
 Contributions are welcome — see [`CONTRIBUTING.md`](CONTRIBUTING.md) for the workflow (start with
-an issue, not a PR) and the code conventions checklist. Security issues should go to
-[`SECURITY.md`](SECURITY.md)'s contact instead of a public issue. Everyone participating is
+an issue, not a PR) and the code conventions checklist. If you run into build or runtime issues,
+check [`docs/TROUBLESHOOTING_FAQ.md`](docs/TROUBLESHOOTING_FAQ.md) first. Security issues should
+go to [`SECURITY.md`](SECURITY.md)'s contact instead of a public issue. Everyone participating is
 expected to follow the [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md). Licensed under
 [MIT](LICENSE).
