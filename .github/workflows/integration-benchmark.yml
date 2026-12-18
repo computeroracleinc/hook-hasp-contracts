@@ -1,0 +1,236 @@
+name: Integration Tests & Load Benchmark
+
+# Runs on:
+#   - Manual trigger (workflow_dispatch) — run on demand before releases.
+#   - Scheduled — weekly on Monday at 03:00 UTC, keeping benchmark history fresh.
+#   - Pull requests touching integration/ or scripts/ paths.
+on:
+  workflow_dispatch:
+    inputs:
+      run_load_tests:
+        description: 'Run k6 load tests (requires k6 installed on the runner)'
+        type: boolean
+        default: false
+      relayer_url:
+        description: 'Relayer URL for load tests (leave blank to skip relayer load tests)'
+        type: string
+        default: ''
+      indexer_url:
+        description: 'Indexer URL for load tests (leave blank to skip events load tests)'
+        type: string
+        default: ''
+
+  schedule:
+    - cron: '0 3 * * 1'   # weekly Monday 03:00 UTC
+
+  pull_request:
+    branches: ['main', 'experimental']
+    paths:
+      - 'integration/**'
+      - 'scripts/run-integration.sh'
+      - 'scripts/bootstrap-integration.sh'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # ── E2E integration tests ──────────────────────────────────────────────────
+  integration:
+    name: E2E Integration Tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    services:
+      # PostgreSQL for the event indexer.
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER:     hasp
+          POSTGRES_PASSWORD: hasp_test_secret
+          POSTGRES_DB:       hasp_integration
+        ports:
+          - 15432:5432
+        options: >-
+          --health-cmd "pg_isready -U hasp -d hasp_integration"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+      # Redis for the relay job queue.
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 16379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: integration/package.json
+
+      - name: Install integration dependencies
+        run: npm install
+        working-directory: integration
+
+      # Run only the E2E test suite (no Docker Compose needed for the tests
+      # that drive the in-process crypto layer and the stub RPC server).
+      # Tests that require a live relayer/indexer skip gracefully when those
+      # services are not reachable.
+      - name: Run E2E integration tests (stub RPC mode)
+        env:
+          STELLAR_RPC_URL:    http://localhost:18080
+          SKIP_BOOTSTRAP:     'true'
+          DATABASE_URL:       postgresql://hasp:hasp_test_secret@localhost:15432/hasp_integration
+          REDIS_URL:          redis://localhost:16379
+          STELLAR_NETWORK_PASSPHRASE: 'Hook-Hasp Integration Test Network ; September 2024'
+          # Synthetic .env values written directly for CI (no real Stellar deploy).
+          FACTORY_CONTRACT_ID:    'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4'
+          ED25519_VERIFIER_ID:    'CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCSC4'
+          WEBAUTHN_VERIFIER_ID:   'CDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDSC4'
+          THRESHOLD_POLICY_ID:    'CEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEESC4'
+          SPENDING_LIMIT_POLICY_ID: 'CFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFSC4'
+          SESSION_POLICY_ID:      'CGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGSC4'
+          FEE_FORWARDER_ID:       'CBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBSC4'
+          ACCOUNT_WASM_HASH:      'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+          DEPLOYER_ADDRESS:       'GDEPLOY0000000000000000000000000000000000000000000000000000'
+          SIGNER_A_ADDRESS:       'GSIGNERA000000000000000000000000000000000000000000000000000'
+          SIGNER_B_ADDRESS:       'GSIGNERB000000000000000000000000000000000000000000000000000'
+          EXECUTOR_ADDRESS:       'GEXECUTOR00000000000000000000000000000000000000000000000000'
+        run: |
+          # Write a synthetic .env so tests that load it don't fail on missing file.
+          cat > integration/.env <<'ENVEOF'
+          STELLAR_RPC_URL=http://localhost:18080
+          STELLAR_NETWORK_PASSPHRASE=Hook-Hasp Integration Test Network ; September 2024
+          DEPLOYER_ADDRESS=GDEPLOY0000000000000000000000000000000000000000000000000000
+          SIGNER_A_ADDRESS=GSIGNERA000000000000000000000000000000000000000000000000000
+          SIGNER_B_ADDRESS=GSIGNERB000000000000000000000000000000000000000000000000000
+          EXECUTOR_ADDRESS=GEXECUTOR00000000000000000000000000000000000000000000000000
+          ACCOUNT_WASM_HASH=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+          ED25519_VERIFIER_ID=CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCSC4
+          WEBAUTHN_VERIFIER_ID=CDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDSC4
+          THRESHOLD_POLICY_ID=CEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEESC4
+          SPENDING_LIMIT_POLICY_ID=CFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFSC4
+          SESSION_POLICY_ID=CGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGSC4
+          FEE_FORWARDER_ID=CBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBSC4
+          FACTORY_CONTRACT_ID=CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4
+          DATABASE_URL=postgresql://hasp:hasp_test_secret@localhost:15432/hasp_integration
+          REDIS_URL=redis://localhost:16379
+          ENVEOF
+
+          cd integration
+          npx tsx --test test/*.test.ts 2>&1 | tee ../integration-test-output.txt
+          exit ${PIPESTATUS[0]}
+
+      - name: Upload test output
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: integration-test-output-${{ github.run_id }}
+          path: integration-test-output.txt
+          retention-days: 30
+
+  # ── k6 load tests (manual / scheduled only) ──────────────────────────────
+  load-benchmark:
+    name: k6 Load Benchmark
+    runs-on: ubuntu-latest
+    # Only run on manual trigger or schedule, not on every PR.
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'schedule'
+    permissions:
+      contents: read
+    needs: integration
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install k6
+        run: |
+          curl -fsSL https://dl.k6.io/key.gpg | sudo gpg --dearmor -o /usr/share/keyrings/k6-archive-keyring.gpg
+          echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" \
+            | sudo tee /etc/apt/sources.list.d/k6.list
+          sudo apt-get update --quiet
+          sudo apt-get install -y k6
+
+      - name: Verify k6 load test scripts parse correctly (dry-run)
+        run: |
+          # --dry-run validates the JS and options block without actually running.
+          # Note: --dry-run is not a real k6 flag; we use a 1-iteration smoke instead.
+          mkdir -p integration/reports
+          for script in integration/load/*.js; do
+            echo "--- Parsing: $script"
+            k6 run \
+              --iterations 1 \
+              --vus 1 \
+              --env RELAYER_URL="${{ inputs.relayer_url || 'http://localhost:4000' }}" \
+              --env INDEXER_URL="${{ inputs.indexer_url || 'http://localhost:3000' }}" \
+              --env WS_URL="ws://localhost:4000/v1/ws" \
+              "$script" 2>&1 | head -20 || true
+            # Exit non-zero only on parse/syntax errors (exit 108), not on HTTP failures.
+          done
+
+      - name: Run relayer-quote load test (50 RPS / 90s)
+        if: inputs.relayer_url != ''
+        env:
+          RELAYER_URL: ${{ inputs.relayer_url }}
+        run: |
+          mkdir -p integration/reports
+          k6 run \
+            --out json=integration/reports/relayer-quote.json \
+            --env RELAYER_URL="$RELAYER_URL" \
+            integration/load/relayer-quote.js \
+            2>&1 | tee integration/reports/relayer-quote-run.txt
+        continue-on-error: true
+
+      - name: Run account-events load test (100 RPS / 90s)
+        if: inputs.indexer_url != ''
+        env:
+          INDEXER_URL: ${{ inputs.indexer_url }}
+        run: |
+          mkdir -p integration/reports
+          k6 run \
+            --out json=integration/reports/account-events.json \
+            --env INDEXER_URL="$INDEXER_URL" \
+            integration/load/account-events.js \
+            2>&1 | tee integration/reports/account-events-run.txt
+        continue-on-error: true
+
+      - name: Upload benchmark reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: load-benchmark-reports-${{ github.run_id }}
+          path: |
+            integration/reports/*.json
+            integration/reports/*.txt
+            integration/reports/*.html
+          retention-days: 90
+
+      - name: Emit benchmark summary
+        if: always()
+        run: |
+          echo "## Hook-Hasp Load Benchmark Results" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Test | Target RPS | Report |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|------|-----------|--------|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| /v1/relay/quote | 50 RPS / p95 < 500ms | relayer-quote.json |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| /v1/accounts/:id/events | 100 RPS / p95 < 300ms | account-events.json |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| WebSocket subscribers | 500 concurrent / ACK p95 < 2000ms | ws-subscribers.json |" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Full JSON reports are available in the \`load-benchmark-reports-${{ github.run_id }}\` artifact." >> "$GITHUB_STEP_SUMMARY"

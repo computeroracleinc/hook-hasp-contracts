@@ -1,0 +1,25 @@
+{
+  "name": "@hook-hasp/integration-tests",
+  "version": "0.1.0",
+  "description": "Docker Compose integration harness and k6 load tests for Hook-Hasp backend",
+  "type": "module",
+  "scripts": {
+    "test:integration": "bash ../scripts/run-integration.sh",
+    "test:e2e":         "tsx --test test/*.test.ts",
+    "load:quote":       "k6 run --out json=reports/relayer-quote.json load/relayer-quote.js",
+    "load:events":      "k6 run --out json=reports/account-events.json load/account-events.js",
+    "load:ws":          "k6 run --out json=reports/ws-subscribers.json load/websocket-subscribers.js",
+    "load:all":         "npm run load:quote && npm run load:events && npm run load:ws",
+    "docker:up":        "docker compose -f docker/docker-compose.yml up --wait",
+    "docker:down":      "docker compose -f docker/docker-compose.yml down -v",
+    "docker:logs":      "docker compose -f docker/docker-compose.yml logs -f"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "^13.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx":         "^4.19.0",
+    "typescript":  "^5.6.0"
+  }
+}

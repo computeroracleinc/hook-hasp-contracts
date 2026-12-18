@@ -1,0 +1,108 @@
+version: "3.9"
+
+# Hook-Hasp integration test stack.
+# Spins up PostgreSQL, Redis, and a Stellar Quickstart node with Soroban RPC
+# enabled. The bootstrap-integration.sh script deploys all contracts after
+# the network reaches a healthy state.
+#
+# Usage:
+#   npm run test:integration          (from repo root)
+#   docker compose -f integration/docker/docker-compose.yml up --wait
+#
+# All ports use non-default host-side values to avoid conflicts with locally
+# running services.
+
+networks:
+  hasp-net:
+    driver: bridge
+
+volumes:
+  pg-data:
+  stellar-data:
+
+services:
+  # ── PostgreSQL 16 ─────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: hasp
+      POSTGRES_PASSWORD: hasp_test_secret
+      POSTGRES_DB: hasp_integration
+    ports:
+      - "15432:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hasp -d hasp_integration"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - hasp-net
+
+  # ── Redis 7 ───────────────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    command: redis-server --save "" --appendonly no --loglevel warning
+    ports:
+      - "16379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - hasp-net
+
+  # ── Stellar Quickstart (Soroban RPC enabled) ──────────────────────────────
+  # stellar/quickstart with --local gives a fully isolated Stellar network
+  # with Soroban RPC on :8000 and a Horizon instance on :8001.
+  # The ENABLE_SOROBAN_RPC flag is required for contract deploys.
+  stellar:
+    image: stellar/quickstart:v0.7.5
+    command: >
+      --local
+      --enable-soroban-rpc
+      --protocol-version 23
+    ports:
+      - "18000:8000"   # Soroban RPC
+      - "18001:8001"   # Horizon HTTP
+    environment:
+      ENABLE_SOROBAN_RPC: "true"
+    healthcheck:
+      # Soroban RPC health endpoint returns {"status":"healthy"} when ready.
+      test:
+        - "CMD-SHELL"
+        - |
+          curl -sf http://localhost:8000/health | grep -q '"status":"healthy"'
+      interval: 10s
+      timeout: 10s
+      retries: 24
+      start_period: 30s
+    volumes:
+      - stellar-data:/opt/stellar
+    networks:
+      - hasp-net
+
+  # ── Soroban RPC stub (optional fast-path) ─────────────────────────────────
+  # A lightweight deterministic RPC stub for unit-level integration tests
+  # that do not need a real ledger. Activate by setting
+  # USE_STUB_RPC=true in the test environment. The stub image is built from
+  # integration/docker/Dockerfile.stub.
+  rpc-stub:
+    build:
+      context: .
+      dockerfile: Dockerfile.stub
+    ports:
+      - "18080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8080/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    profiles:
+      - stub          # only started when: docker compose --profile stub up
+    networks:
+      - hasp-net
