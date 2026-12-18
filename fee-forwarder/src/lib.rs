@@ -45,6 +45,18 @@
 //!   rate calculation based on gas consumption.
 //! - `set_max_payload_size` / `max_payload_size` — manager-gated cap on
 //!   XDR-serialized `target_args` byte length.
+//! - `set_token_fee_bounds` / `clear_token_fee_bounds` /
+//!   `get_token_fee_bounds` — manager-gated per-token `[min_fee, max_fee]`
+//!   window enforced by every forwarding entrypoint before the fee is
+//!   collected; out-of-window fees revert with `FeeBelowMinimum` /
+//!   `TokenFeeBoundsExceeded`. Executors cannot alter these bounds.
+//! - `set_quote_validity` / `clear_quote_validity` / `get_quote_validity` —
+//!   manager-gated per-token oracle-quote expiry timestamp; once the current
+//!   ledger timestamp passes it, forwarding for that token reverts with
+//!   `StaleQuote` until the window is refreshed or cleared.
+//! - `set_max_permit_horizon` / `get_max_permit_horizon` — manager-gated cap
+//!   on how far into the future an `ExecutorPermit`'s `expiration_ledger`
+//!   may lie, rejecting front-loaded permits with `PermitHorizonExceeded`.
 //! - `enable_fee_token` / `disable_fee_token` — manager-gated allowlist
 //!   management for which tokens `forward` accepts as a fee. The allowlist is
 //!   disabled (all tokens accepted) until the first token is enabled — see
@@ -99,6 +111,22 @@ const HOUR_IN_SECS: u64 = 3_600;
 /// and being able to execute the change (~24 hours at ~5 s per ledger).
 pub const TREASURY_TIMELOCK_LEDGERS: u32 = 17_280;
 
+/// Default maximum number of ledgers into the future an `ExecutorPermit`'s
+/// `expiration_ledger` may lie (~3 hours at ~5 s per ledger). Caps how far
+/// ahead a permit can be front-loaded, preventing stale off-chain fee quotes
+/// and pre-signed authorizations from being replayed far in the future after
+/// the parameters they were quoted against have changed.
+pub const DEFAULT_MAX_PERMIT_HORIZON_LEDGERS: u32 = 2_160;
+
+/// TTL extension applied to per-token fee-bounds and quote-expiry persistent
+/// entries, in ledgers (~10 days at ~5 s per ledger), mirroring the
+/// timelock-vault pattern for long-lived persistent configuration.
+const BOUNDS_TTL_EXTEND_AMOUNT: u32 = 120 * 17_280;
+
+/// TTL threshold below which per-token bounds entries are refreshed, in
+/// ledgers — one timelock period (~24 hours) ahead of the extension amount.
+const BOUNDS_TTL_THRESHOLD: u32 = BOUNDS_TTL_EXTEND_AMOUNT - 17_280;
+
 /// Domain tag for permit hashing — prevents cross-purpose signature reuse.
 const PERMIT_DOMAIN_TAG: &[u8] = b"FeeForwarder:ExecutorPermit:v1\x00\x00";
 
@@ -127,6 +155,12 @@ pub enum FeeForwarderStorageKey {
     Treasury,
     /// Pending treasury-change proposal (`TreasuryProposal`).
     PendingTreasury,
+    /// Per-token configurable fee bounds (`TokenFeeBounds`).
+    TokenFeeBounds(Address),
+    /// Per-token oracle quote expiry timestamp (`u64`).
+    QuoteExpiry(Address),
+    /// Configurable maximum permit horizon in ledgers (`u32`).
+    MaxPermitHorizon,
 }
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -181,6 +215,23 @@ pub struct ExecutorPermit {
     pub expiration_ledger: u32,
 }
 
+/// Configurable per-token fee bounds enforced by every forwarding entrypoint.
+///
+/// While `enabled`, any `fee_amount` outside `[min_fee, max_fee]` reverts with
+/// [`FeeForwarderError::FeeBelowMinimum`] or
+/// [`FeeForwarderError::TokenFeeBoundsExceeded`] before the fee is collected
+/// or the target invoked.
+#[contracttype]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TokenFeeBounds {
+    /// Minimum accepted `fee_amount` for the token, inclusive.
+    pub min_fee: i128,
+    /// Maximum accepted `fee_amount` for the token, inclusive.
+    pub max_fee: i128,
+    /// Whether the bounds are currently enforced.
+    pub enabled: bool,
+}
+
 /// A pending treasury-change proposal.
 #[contracttype]
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -225,6 +276,23 @@ pub enum FeeForwarderError {
     NoPendingTreasury = 11,
     /// The treasury timelock delay has not yet elapsed.
     TreasuryTimelockNotElapsed = 12,
+    /// `min_fee`/`max_fee` passed to `set_token_fee_bounds` are invalid
+    /// (`min_fee < 0` or `min_fee > max_fee`).
+    InvalidTokenFeeBounds = 13,
+    /// `fee_amount` is below the configured per-token minimum fee.
+    FeeBelowMinimum = 14,
+    /// `fee_amount` is above the configured per-token maximum fee.
+    TokenFeeBoundsExceeded = 15,
+    /// `expires_at` passed to `set_quote_validity` must be strictly non-zero;
+    /// use `clear_quote_validity` to disable enforcement instead.
+    InvalidQuoteExpiry = 16,
+    /// The per-token oracle quote validity window has elapsed.
+    StaleQuote = 17,
+    /// `max_ledgers` passed to `set_max_permit_horizon` must be non-zero.
+    InvalidPermitHorizon = 18,
+    /// The permit's `expiration_ledger` lies further ahead of the current
+    /// ledger than the configured maximum permit horizon.
+    PermitHorizonExceeded = 19,
     /// Caller attempted an admin-only operation or self-elevation.
     PrivilegeEscalation = 7001,
     /// Submitting relayer is not the authorized/enrolled executor.
@@ -272,6 +340,25 @@ pub struct SponsoredCallExecuted {
     pub fee_amount: i128,
     /// Maximum fee amount the sponsor authorised.
     pub max_fee_amount: i128,
+}
+
+/// Emitted when the manager sets per-token fee bounds.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TokenFeeBoundsUpdated {
+    #[topic]
+    pub token: Address,
+    pub min_fee: i128,
+    pub max_fee: i128,
+}
+
+/// Emitted when the manager sets a per-token oracle quote expiry timestamp.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OracleQuoteExpiryUpdated {
+    #[topic]
+    pub token: Address,
+    pub expires_at: u64,
 }
 
 // ── Contract ─────────────────────────────────────────────────────────────────
@@ -397,6 +484,126 @@ impl FeeForwarder {
     /// no limit is configured.
     pub fn max_payload_size(e: &Env) -> Option<u32> {
         e.storage().instance().get(&FeeForwarderStorageKey::MaxPayloadSize)
+    }
+
+    // ── Per-token fee bounds, quote staleness & permit horizon ────────────────
+
+    /// Sets the per-token fee bounds enforced by every forwarding entrypoint.
+    ///
+    /// While enabled, `forward`, `forward_restricted`, and
+    /// `forward_with_permit` reject any `fee_amount` outside
+    /// `[min_fee, max_fee]` before the fee is collected or the target
+    /// invoked. Bounds are stored in persistent storage with an extended TTL
+    /// so long-lived configuration is not garbage-collected mid-window.
+    ///
+    /// # Errors
+    ///
+    /// - [`FeeForwarderError::InvalidTokenFeeBounds`] if `min_fee < 0` or
+    ///   `min_fee > max_fee`.
+    #[only_role(operator, "manager")]
+    pub fn set_token_fee_bounds(
+        e: &Env,
+        token: Address,
+        min_fee: i128,
+        max_fee: i128,
+        operator: Address,
+    ) {
+        if min_fee < 0 || min_fee > max_fee {
+            panic_with_error!(e, FeeForwarderError::InvalidTokenFeeBounds);
+        }
+        e.storage().persistent().set(
+            &FeeForwarderStorageKey::TokenFeeBounds(token.clone()),
+            &TokenFeeBounds { min_fee, max_fee, enabled: true },
+        );
+        e.storage().persistent().extend_ttl(
+            &FeeForwarderStorageKey::TokenFeeBounds(token.clone()),
+            BOUNDS_TTL_THRESHOLD,
+            BOUNDS_TTL_EXTEND_AMOUNT,
+        );
+        TokenFeeBoundsUpdated { token, min_fee, max_fee }.publish(e);
+    }
+
+    /// Clears the per-token fee bounds, disabling enforcement for `token`.
+    #[only_role(operator, "manager")]
+    pub fn clear_token_fee_bounds(e: &Env, token: Address, operator: Address) {
+        e.storage()
+            .persistent()
+            .remove(&FeeForwarderStorageKey::TokenFeeBounds(token));
+    }
+
+    /// Returns the per-token fee bounds, or `None` when none are configured.
+    pub fn get_token_fee_bounds(e: &Env, token: Address) -> Option<TokenFeeBounds> {
+        e.storage()
+            .persistent()
+            .get(&FeeForwarderStorageKey::TokenFeeBounds(token))
+    }
+
+    /// Sets the ledger timestamp after which quotes for `token` are stale.
+    ///
+    /// Once the current ledger timestamp passes `expires_at`, every
+    /// forwarding entrypoint reverts with [`FeeForwarderError::StaleQuote`]
+    /// for `token` until the window is refreshed or cleared.
+    ///
+    /// # Errors
+    ///
+    /// - [`FeeForwarderError::InvalidQuoteExpiry`] if `expires_at == 0`; use
+    ///   [`clear_quote_validity`] to disable enforcement instead.
+    #[only_role(operator, "manager")]
+    pub fn set_quote_validity(e: &Env, token: Address, expires_at: u64, operator: Address) {
+        if expires_at == 0 {
+            panic_with_error!(e, FeeForwarderError::InvalidQuoteExpiry);
+        }
+        e.storage()
+            .persistent()
+            .set(&FeeForwarderStorageKey::QuoteExpiry(token.clone()), &expires_at);
+        e.storage().persistent().extend_ttl(
+            &FeeForwarderStorageKey::QuoteExpiry(token.clone()),
+            BOUNDS_TTL_THRESHOLD,
+            BOUNDS_TTL_EXTEND_AMOUNT,
+        );
+        OracleQuoteExpiryUpdated { token, expires_at }.publish(e);
+    }
+
+    /// Clears the per-token oracle quote expiry, disabling staleness checks.
+    #[only_role(operator, "manager")]
+    pub fn clear_quote_validity(e: &Env, token: Address, operator: Address) {
+        e.storage()
+            .persistent()
+            .remove(&FeeForwarderStorageKey::QuoteExpiry(token));
+    }
+
+    /// Returns the per-token oracle quote expiry timestamp, or `None` when
+    /// no staleness window is configured.
+    pub fn get_quote_validity(e: &Env, token: Address) -> Option<u64> {
+        e.storage().persistent().get(&FeeForwarderStorageKey::QuoteExpiry(token))
+    }
+
+    /// Sets the maximum number of ledgers into the future an
+    /// [`ExecutorPermit`]'s `expiration_ledger` may lie. Permits whose
+    /// deadline is further ahead revert with
+    /// [`FeeForwarderError::PermitHorizonExceeded`], preventing stale
+    /// off-chain quotes from being replayed far in the future.
+    ///
+    /// # Errors
+    ///
+    /// - [`FeeForwarderError::InvalidPermitHorizon`] if `max_ledgers == 0`.
+    #[only_role(operator, "manager")]
+    pub fn set_max_permit_horizon(e: &Env, max_ledgers: u32, operator: Address) {
+        if max_ledgers == 0 {
+            panic_with_error!(e, FeeForwarderError::InvalidPermitHorizon);
+        }
+        e.storage()
+            .instance()
+            .set(&FeeForwarderStorageKey::MaxPermitHorizon, &max_ledgers);
+    }
+
+    /// Returns the configured maximum permit horizon in ledgers, defaulting
+    /// to [`DEFAULT_MAX_PERMIT_HORIZON_LEDGERS`].
+    pub fn get_max_permit_horizon(e: &Env) -> u32 {
+        e.storage()
+            .instance()
+            .get(&FeeForwarderStorageKey::MaxPermitHorizon)
+            .unwrap_or(DEFAULT_MAX_PERMIT_HORIZON_LEDGERS)
     }
 
     // ── Core forwarding ──────────────────────────────────────────────────────
@@ -532,6 +739,9 @@ impl FeeForwarder {
     /// 4. Nonces are consumed in persistent storage to prevent replay.
     /// 5. `user` authorization is checked by `collect_fee_and_invoke` via
     ///    `require_auth_for_args`.
+    /// 6. `permit.expiration_ledger` may lie at most `get_max_permit_horizon`
+    ///    ledgers ahead of the current ledger, bounding how far in the future
+    ///    a pre-signed permit can be replayed.
     #[allow(clippy::too_many_arguments)]
     pub fn forward_with_permit(
         e: &Env,
@@ -560,7 +770,14 @@ impl FeeForwarder {
             panic_with_error!(e, FeeForwarderError::PermitExpired);
         }
 
-        // 4. Check and consume nonce (prevents replay).
+        // 4. Reject permits whose deadline is excessively far in the future.
+        let horizon = Self::get_max_permit_horizon(e);
+        let max_expiry = e.ledger().sequence().saturating_add(horizon);
+        if permit.expiration_ledger > max_expiry {
+            panic_with_error!(e, FeeForwarderError::PermitHorizonExceeded);
+        }
+
+        // 5. Check and consume nonce (prevents replay).
         let nonce_key =
             FeeForwarderStorageKey::PermitNonce(permit.signer_pubkey.clone(), permit.nonce);
         if e.storage().persistent().has(&nonce_key) {
@@ -568,7 +785,7 @@ impl FeeForwarder {
         }
         e.storage().persistent().set(&nonce_key, &true);
 
-        // 5. Verify Ed25519 signature over the domain-separated, call-bound payload.
+        // 6. Verify Ed25519 signature over the domain-separated, call-bound payload.
         let payload = Self::permit_payload(
             e,
             &permit,
@@ -586,7 +803,7 @@ impl FeeForwarder {
 
         Self::pre_forward_checks(e, &fee_token, fee_amount, &target_args);
 
-        // 6. Delegate user auth + fee collection + target invocation atomically.
+        // 7. Delegate user auth + fee collection + target invocation atomically.
         let result = collect_fee_and_invoke(
             e,
             &fee_token,
@@ -880,7 +1097,28 @@ impl FeeForwarder {
             panic_with_error!(e, FeeForwarderError::FeeCapExceeded);
         }
 
-        // 4. Max payload size check (when configured).
+        // 4. Per-token fee bounds check (when configured and enabled).
+        let bounds_key = FeeForwarderStorageKey::TokenFeeBounds(fee_token.clone());
+        if let Some(bounds) = e.storage().persistent().get::<_, TokenFeeBounds>(&bounds_key) {
+            if bounds.enabled {
+                if fee_amount < bounds.min_fee {
+                    panic_with_error!(e, FeeForwarderError::FeeBelowMinimum);
+                }
+                if fee_amount > bounds.max_fee {
+                    panic_with_error!(e, FeeForwarderError::TokenFeeBoundsExceeded);
+                }
+            }
+        }
+
+        // 5. Oracle quote staleness check (when a validity window is set).
+        let quote_key = FeeForwarderStorageKey::QuoteExpiry(fee_token.clone());
+        if let Some(expires_at) = e.storage().persistent().get::<_, u64>(&quote_key) {
+            if e.ledger().timestamp() > expires_at {
+                panic_with_error!(e, FeeForwarderError::StaleQuote);
+            }
+        }
+
+        // 6. Max payload size check (when configured).
         if let Some(max_bytes) = Self::max_payload_size(e) {
             let serialised_len = target_args.to_xdr(e).len();
             if serialised_len > max_bytes {
@@ -888,7 +1126,7 @@ impl FeeForwarder {
             }
         }
 
-        // 5. Pre-check hourly emergency budget before executing so an
+        // 7. Pre-check hourly emergency budget before executing so an
         //    over-budget transaction reverts cleanly.
         let budget_key = FeeForwarderStorageKey::EmergencyBudget(fee_token.clone());
         if let Some(budget) = e.storage().instance().get::<_, i128>(&budget_key) {
