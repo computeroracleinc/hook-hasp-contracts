@@ -1,0 +1,13 @@
+{
+  "name": "@hook-hasp/contracts-workspace",
+  "version": "0.1.0",
+  "description": "Hook-Hasp smart contract workspace — integration test runner and tooling",
+  "private": true,
+  "scripts": {
+    "test:integration": "bash scripts/run-integration.sh",
+    "load:quote":       "k6 run --out json=integration/reports/relayer-quote.json --out web-dashboard=export=integration/reports/relayer-quote.html integration/load/relayer-quote.js",
+    "load:events":      "k6 run --out json=integration/reports/account-events.json --out web-dashboard=export=integration/reports/account-events.html integration/load/account-events.js",
+    "load:ws":          "k6 run --out json=integration/reports/ws-subscribers.json --out web-dashboard=export=integration/reports/ws-subscribers.html integration/load/websocket-subscribers.js",
+    "load:all":         "npm run load:quote && npm run load:events && npm run load:ws"
+  }
+}

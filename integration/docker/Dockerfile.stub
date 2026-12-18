@@ -1,0 +1,16 @@
+# Lightweight deterministic Soroban RPC stub for integration tests.
+# Serves pre-recorded responses over HTTP so tests run without a real Stellar node.
+# Built on Node.js Alpine; image is ~80MB.
+
+FROM node:20-alpine
+
+WORKDIR /app
+
+COPY stub-server.js .
+
+EXPOSE 8080
+
+HEALTHCHECK --interval=5s --timeout=5s --retries=10 \
+  CMD wget -qO- http://localhost:8080/health || exit 1
+
+CMD ["node", "stub-server.js"]
