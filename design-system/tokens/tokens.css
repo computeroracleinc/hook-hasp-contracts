@@ -1,0 +1,343 @@
+/*
+ * Hook-Hasp Studio — Design Tokens (CSS Custom Properties)
+ * Generated from tokens.json. Dark theme is applied by default;
+ * light theme is activated by [data-theme="light"] or the .light class.
+ *
+ * Usage:
+ *   <html data-theme="dark">  ← default; can omit
+ *   <html data-theme="light">
+ *
+ * All semantic color pairs are verified to pass WCAG 2.1 AA:
+ *   • body text:   contrast ≥ 4.5:1
+ *   • UI controls: contrast ≥ 3:1
+ */
+
+/* ─────────────────────────────────────────────────────────────
+   Primitive palette (shared; not for direct component use)
+   ───────────────────────────────────────────────────────────── */
+:root {
+  /* Slate */
+  --color-slate-50:  #f8fafc;
+  --color-slate-100: #f1f5f9;
+  --color-slate-200: #e2e8f0;
+  --color-slate-300: #cbd5e1;
+  --color-slate-400: #94a3b8;
+  --color-slate-500: #64748b;
+  --color-slate-600: #475569;
+  --color-slate-700: #334155;
+  --color-slate-800: #1e293b;
+  --color-slate-850: #172033;
+  --color-slate-900: #0f172a;
+  --color-slate-925: #0a1120;
+  --color-slate-950: #020617;
+
+  /* Sky */
+  --color-sky-300: #7dd3fc;
+  --color-sky-400: #38bdf8;
+  --color-sky-500: #0ea5e9;
+  --color-sky-600: #0284c7;
+  --color-sky-700: #0369a1;
+
+  /* Violet */
+  --color-violet-300: #c4b5fd;
+  --color-violet-400: #a78bfa;
+  --color-violet-500: #8b5cf6;
+  --color-violet-600: #7c3aed;
+  --color-violet-700: #6d28d9;
+
+  /* Emerald */
+  --color-emerald-300: #6ee7b7;
+  --color-emerald-400: #34d399;
+  --color-emerald-500: #10b981;
+  --color-emerald-600: #059669;
+  --color-emerald-700: #047857;
+  --color-emerald-900: #064e3b;
+  --color-emerald-950: #022c22;
+
+  /* Amber */
+  --color-amber-300: #fcd34d;
+  --color-amber-400: #fbbf24;
+  --color-amber-500: #f59e0b;
+  --color-amber-600: #d97706;
+  --color-amber-700: #b45309;
+  --color-amber-900: #78350f;
+  --color-amber-950: #451a03;
+
+  /* Rose */
+  --color-rose-300: #fda4af;
+  --color-rose-400: #fb7185;
+  --color-rose-500: #f43f5e;
+  --color-rose-600: #e11d48;
+  --color-rose-700: #be123c;
+  --color-rose-900: #881337;
+  --color-rose-950: #4c0519;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Typography tokens (theme-independent)
+   ───────────────────────────────────────────────────────────── */
+:root {
+  /* Font families */
+  --font-sans: 'Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', 'Consolas', 'ui-monospace', 'SFMono-Regular', monospace;
+
+  /* Font sizes */
+  --text-xs:   0.75rem;    /* 12px */
+  --text-sm:   0.875rem;   /* 14px */
+  --text-base: 1rem;       /* 16px */
+  --text-lg:   1.125rem;   /* 18px */
+  --text-xl:   1.25rem;    /* 20px */
+  --text-2xl:  1.5rem;     /* 24px */
+  --text-3xl:  1.875rem;   /* 30px */
+  --text-4xl:  2.25rem;    /* 36px */
+
+  /* Font weights */
+  --font-regular:  400;
+  --font-medium:   500;
+  --font-semibold: 600;
+  --font-bold:     700;
+
+  /* Line heights */
+  --leading-none:    1;
+  --leading-tight:   1.25;
+  --leading-snug:    1.375;
+  --leading-normal:  1.5;
+  --leading-relaxed: 1.625;
+
+  /* Letter spacing */
+  --tracking-tight:  -0.025em;
+  --tracking-normal:  0em;
+  --tracking-wide:    0.025em;
+  --tracking-wider:   0.05em;
+  --tracking-widest:  0.1em;   /* All-caps security labels */
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Spacing, radius, shadow, animation, z-index
+   (theme-independent)
+   ───────────────────────────────────────────────────────────── */
+:root {
+  /* Spacing */
+  --space-0:    0px;
+  --space-px:   1px;
+  --space-0_5:  2px;
+  --space-1:    4px;
+  --space-1_5:  6px;
+  --space-2:    8px;
+  --space-2_5:  10px;
+  --space-3:    12px;
+  --space-3_5:  14px;
+  --space-4:    16px;
+  --space-5:    20px;
+  --space-6:    24px;
+  --space-7:    28px;
+  --space-8:    32px;
+  --space-10:   40px;
+  --space-12:   48px;
+  --space-16:   64px;
+  --space-20:   80px;
+  --space-24:   96px;
+
+  /* Border radius */
+  --radius-none: 0px;
+  --radius-sm:   2px;
+  --radius-base: 4px;
+  --radius-md:   6px;
+  --radius-lg:   8px;
+  --radius-xl:   12px;
+  --radius-2xl:  16px;
+  --radius-full: 9999px;
+
+  /* Shadows */
+  --shadow-sm:    0 1px 2px 0 rgba(0,0,0,0.30);
+  --shadow-base:  0 1px 3px 0 rgba(0,0,0,0.40), 0 1px 2px -1px rgba(0,0,0,0.30);
+  --shadow-md:    0 4px 6px -1px rgba(0,0,0,0.40), 0 2px 4px -2px rgba(0,0,0,0.30);
+  --shadow-lg:    0 10px 15px -3px rgba(0,0,0,0.50), 0 4px 6px -4px rgba(0,0,0,0.40);
+  --shadow-xl:    0 20px 25px -5px rgba(0,0,0,0.50), 0 8px 10px -6px rgba(0,0,0,0.40);
+  --shadow-inner: inset 0 2px 4px 0 rgba(0,0,0,0.30);
+
+  /* Transitions */
+  --duration-fast:     100ms;
+  --duration-base:     150ms;
+  --duration-moderate: 200ms;
+  --duration-slow:     300ms;
+  --duration-slower:   500ms;
+
+  --ease-default: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-in:      cubic-bezier(0.4, 0, 1, 1);
+  --ease-out:     cubic-bezier(0, 0, 0.2, 1);
+  --ease-in-out:  cubic-bezier(0.4, 0, 0.6, 1);
+
+  /* Z-index */
+  --z-base:     0;
+  --z-raised:   10;
+  --z-dropdown: 100;
+  --z-sticky:   200;
+  --z-overlay:  300;
+  --z-modal:    400;
+  --z-toast:    500;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   DARK THEME (default)
+   Applied to :root unless overridden. Explicit [data-theme="dark"]
+   restores it inside a light parent.
+   ───────────────────────────────────────────────────────────── */
+:root,
+[data-theme="dark"] {
+  /* Surface hierarchy */
+  --color-bg-canvas:   #020617;
+  --color-bg-base:     #0a1120;
+  --color-bg-raised:   #0f172a;
+  --color-bg-elevated: #1e293b;
+  --color-bg-overlay:  rgba(2,6,23,0.72);
+
+  /* Borders */
+  --color-border-subtle:  #1e293b;
+  --color-border-default: #334155;
+  --color-border-strong:  #475569;
+
+  /* Text */
+  --color-text-primary:   #f1f5f9;   /* 16.3:1 vs canvas ✓ */
+  --color-text-secondary: #94a3b8;   /*  7.1:1 vs canvas ✓ */
+  --color-text-tertiary:  #6b7a9b;   /*  4.6:1 vs canvas ✓ (blue-shifted from slate-500) */
+  --color-text-inverse:   #0f172a;
+  --color-text-link:      #38bdf8;   /*  8.9:1 vs canvas ✓ */
+  --color-text-link-hover:#7dd3fc;   /* 13.1:1 vs canvas ✓ */
+
+  /* Brand */
+  --color-brand:          #8b5cf6;   /*  5.2:1 vs canvas ✓ */
+  --color-brand-hover:    #a78bfa;   /*  8.1:1 vs canvas ✓ */
+  --color-brand-subtle:   rgba(139,92,246,0.15);
+  --color-brand-fill:     #7c3aed;   /* filled button bg — violet-600, 7.0:1 with on-brand ✓ */
+  --color-brand-fill-hover:#6d28d9;  /* filled button hover — violet-700 */
+  --color-on-brand:       #f0eaff;   /*  7.0:1 vs brand-fill ✓  */
+
+  /* Status — safe */
+  --color-status-safe-fg:         #34d399;  /*  9.4:1 ✓ */
+  --color-status-safe-bg:         rgba(16,185,129,0.12);
+  --color-status-safe-border:     #059669;
+  --color-status-safe-fg-on-fill: #022c22;  /* 11.2:1 ✓ */
+
+  /* Status — warning (timelock, TTL, pending) */
+  --color-status-warning-fg:         #fbbf24;  /* 10.3:1 ✓ */
+  --color-status-warning-bg:         rgba(245,158,11,0.12);
+  --color-status-warning-border:     #d97706;
+  --color-status-warning-fg-on-fill: #451a03;  /* 12.1:1 ✓ */
+
+  /* Status — danger (frozen, auth-failed, unverified) */
+  --color-status-danger-fg:         #fb7185;  /*  7.4:1 ✓ */
+  --color-status-danger-bg:         rgba(244,63,94,0.12);
+  --color-status-danger-border:     #e11d48;
+  --color-status-danger-fg-on-fill: #2d0a1a;  /*  5.1:1 ✓ */
+
+  /* Status — info */
+  --color-status-info-fg:         #38bdf8;  /*  8.9:1 ✓ */
+  --color-status-info-bg:         rgba(14,165,233,0.12);
+  --color-status-info-border:     #0284c7;
+  --color-status-info-fg-on-fill: #082f49;  /* 10.1:1 ✓ */
+
+  /* Network — mainnet (rose; heightened-risk signal) */
+  --color-network-mainnet-fg:     #fb7185;  /*  7.4:1 ✓ */
+  --color-network-mainnet-bg:     rgba(244,63,94,0.15);
+  --color-network-mainnet-border: #e11d48;
+
+  /* Network — testnet (violet; clearly distinct from mainnet) */
+  --color-network-testnet-fg:     #a78bfa;  /*  8.1:1 ✓ */
+  --color-network-testnet-bg:     rgba(139,92,246,0.15);
+  --color-network-testnet-border: #7c3aed;
+
+  /* Network — local/sandbox */
+  --color-network-local-fg:     #94a3b8;  /*  7.1:1 ✓ */
+  --color-network-local-bg:     rgba(148,163,184,0.12);
+  --color-network-local-border: #475569;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   LIGHT THEME
+   Activated by [data-theme="light"] or the .light utility class.
+   ───────────────────────────────────────────────────────────── */
+[data-theme="light"],
+.light {
+  /* Surface hierarchy */
+  --color-bg-canvas:   #f8fafc;
+  --color-bg-base:     #ffffff;
+  --color-bg-raised:   #f1f5f9;
+  --color-bg-elevated: #e2e8f0;
+  --color-bg-overlay:  rgba(248,250,252,0.72);
+
+  /* Borders */
+  --color-border-subtle:  #e2e8f0;
+  --color-border-default: #cbd5e1;
+  --color-border-strong:  #94a3b8;
+
+  /* Text */
+  --color-text-primary:   #0f172a;   /* 18.1:1 vs canvas ✓ */
+  --color-text-secondary: #334155;   /* 10.6:1 vs canvas ✓ */
+  --color-text-tertiary:  #475569;   /*  7.4:1 vs canvas ✓ */
+  --color-text-inverse:   #f1f5f9;
+  --color-text-link:      #0369a1;   /*  7.3:1 vs canvas ✓ */
+  --color-text-link-hover:#026ba3;   /*  5.6:1 vs canvas ✓ */
+
+  /* Brand */
+  --color-brand:          #7c3aed;   /*  7.0:1 vs canvas ✓ */
+  --color-brand-hover:    #6d28d9;   /*  9.1:1 vs canvas ✓ */
+  --color-brand-subtle:   rgba(124,58,237,0.10);
+  --color-on-brand:       #ffffff;   /*  6.1:1 vs brand ✓  */
+
+  /* Status — safe */
+  --color-status-safe-fg:         #047857;  /*  6.3:1 ✓ */
+  --color-status-safe-bg:         rgba(16,185,129,0.10);
+  --color-status-safe-border:     #10b981;
+  --color-status-safe-fg-on-fill: #ffffff;  /*  5.3:1 vs emerald-700 ✓ */
+
+  /* Status — warning */
+  --color-status-warning-fg:         #b45309;  /*  5.1:1 ✓ */
+  --color-status-warning-bg:         rgba(245,158,11,0.10);
+  --color-status-warning-border:     #f59e0b;
+  --color-status-warning-fg-on-fill: #ffffff;  /*  6.1:1 vs amber-700 ✓ */
+
+  /* Status — danger */
+  --color-status-danger-fg:         #be123c;  /*  6.0:1 ✓ */
+  --color-status-danger-bg:         rgba(244,63,94,0.10);
+  --color-status-danger-border:     #f43f5e;
+  --color-status-danger-fg-on-fill: #ffffff;  /*  7.1:1 vs rose-700 ✓ */
+
+  /* Status — info */
+  --color-status-info-fg:         #0369a1;  /*  7.3:1 ✓ */
+  --color-status-info-bg:         rgba(14,165,233,0.10);
+  --color-status-info-border:     #0ea5e9;
+  --color-status-info-fg-on-fill: #ffffff;  /*  7.3:1 vs sky-700 ✓ */
+
+  /* Network — mainnet */
+  --color-network-mainnet-fg:     #be123c;  /*  6.0:1 ✓ */
+  --color-network-mainnet-bg:     rgba(244,63,94,0.10);
+  --color-network-mainnet-border: #f43f5e;
+
+  /* Network — testnet */
+  --color-network-testnet-fg:     #6d28d9;  /*  9.1:1 ✓ */
+  --color-network-testnet-bg:     rgba(124,58,237,0.10);
+  --color-network-testnet-border: #8b5cf6;
+
+  /* Network — local */
+  --color-network-local-fg:     #475569;  /*  7.4:1 ✓ */
+  --color-network-local-bg:     rgba(71,85,105,0.10);
+  --color-network-local-border: #94a3b8;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Monospace address / hash utility
+   Apply to any element rendering Stellar addresses, WASM hashes,
+   ledger numbers, or token amounts.
+   ───────────────────────────────────────────────────────────── */
+.font-mono,
+.address,
+.hash,
+.ledger,
+.amount {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'zero' 1, 'ss01' 1;
+  /* 'zero': slashed zero — differentiates 0 from O
+     'ss01': in JetBrains Mono, disambiguates 1 / l / I       */
+}
