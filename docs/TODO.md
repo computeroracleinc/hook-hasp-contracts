@@ -98,9 +98,14 @@ not yet drafted or filed.
 
 ## Governance docs
 
-- [ ] Revisit `SECURITY.md`'s "Status" section once an audit happens.
-- [ ] Revisit the bug-bounty question — deferred in favor of a plain email
-      contact for now; reconsider closer to mainnet launch.
+- [x] **Update `SECURITY.md`** with post-audit status template, bug bounty scope,
+      disclosure SLAs, in-scope/out-of-scope tables, and Soroban severity rubric.
+      Done 2026-12-18 via PR for issue #322.
+- [x] **Create `docs/BUG_BOUNTY_SPEC.md`** (Immunefi-style) with Safe Harbor clauses,
+      payout tier placeholders aligned with Severity Rubric, and scope matching
+      `docs/AUDIT_SCOPE.md`. Done 2026-12-18 via PR for issue #322.
+- [ ] Revisit the bug-bounty question — **activated** via BUG_BOUNTY_SPEC.md;
+      program goes live on Mainnet announcement.
 - [ ] `CODEOWNERS` was deliberately skipped (single maintainer today) —
       add once there's more than one person merging PRs.
 
