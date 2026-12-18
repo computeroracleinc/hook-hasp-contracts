@@ -16,7 +16,7 @@ The hook-hasp codebase is split into two standalone repositories on the Desktop 
 
 | Repository | Path | Role & Technology |
 | :--- | :--- | :--- |
-| **Core Smart Contracts** (This Repo) | [`hook-hasp`](.) | **Soroban Smart Contract Core**: Rust workspace containing the Account Factory, Smart Account, 4 Stateless Verifiers (Ed25519, P-256, secp256k1, WebAuthn), 7 Policies (Threshold, Session, Spending Limits, etc.), Gasless Fee Forwarder, and Governance Templates. |
+| **Core Smart Contracts** (This Repo) | [`hook-hasp`](.) | **Soroban Smart Contract Core**: Rust workspace containing the Account Factory, Smart Account, 5 Stateless Verifiers (Ed25519, P-256, secp256k1, secp256k1 EIP-191/EIP-712, WebAuthn), 7 Policies (Threshold, Session, Spending Limits, etc.), Gasless Fee Forwarder, and Governance Templates. |
 | **Studio & Web Application** | [`hook-hasp-frontend`](../latch-frontend) | **Hook Hasp Studio & Web Console**: Modern Vite + TypeScript Web3 application providing interactive deterministic address derivation, biometric passkey signing ceremonies, context rules configuration, gasless transaction sponsoring, and full 16-contract testnet explorer. |
 
 ---
@@ -39,6 +39,7 @@ latch-contracts/
 │   ├── ed25519-verifier/         # ✅ Ed25519 — raw hash, no wrapping
 │   ├── p256-verifier/             # ✅ P-256 — raw hash, no WebAuthn ceremony
 │   ├── secp256k1-verifier/        # ✅ secp256k1 — raw hash, recover and compare
+│   ├── secp256k1-eip712-verifier/ # ✅ secp256k1 — EIP-191/EIP-712 wrapped digest
 │   └── webauthn-verifier/         # ✅ P-256 with a WebAuthn ceremony
 ├── policies/                    # Policy contracts
 │   ├── threshold-policy/            # ✅ Simple (unweighted) threshold policy
@@ -81,6 +82,7 @@ Stateless singleton contracts that verify signatures on behalf of smart accounts
 | `ed25519-verifier` | Any Ed25519 signer — native keys, SDK-integrated wallets | 32-byte Ed25519 public key | ✅ Implemented |
 | `p256-verifier` | Raw P-256 session or external signers | 65-byte uncompressed SEC1 P-256 key | ✅ Implemented |
 | `secp256k1-verifier` | Raw secp256k1 external signers | 65-byte uncompressed SEC1 secp256k1 key | ✅ Verifier implemented; wallet integration unvalidated |
+| `secp256k1-eip712-verifier` | EVM wallets signing via EIP-191 `personal_sign` or EIP-712 typed data | 65-byte SEC1 secp256k1 key or 20-byte Ethereum address | ✅ Verifier implemented |
 | `webauthn-verifier` | Passkeys, Face ID, Touch ID, YubiKey | 65-byte P-256 key + credential ID | ✅ Implemented |
 
 `secp256k1-verifier` checks a low-S `r[32] || s[32] || recovery_id[1]`
@@ -88,6 +90,8 @@ signature over the raw hook-hasp auth digest. The recovery ID must be raw `0` or
 `1`; clients receiving Ethereum-style `27`/`28` values must normalize them
 off-chain. This does not provide EIP-191, `personal_sign`, or automatic MetaMask
 compatibility.
+
+`secp256k1-eip712-verifier` closes that gap additively: it wraps the 32-byte auth digest in an EIP-191 (`personal_sign`) or domain-separated EIP-712 typed-data envelope (domain name `HookHaspSmartAccount`, version `1`, salt bound to the network passphrase hash) before secp256k1 recovery, normalizing Ethereum `v` values and enforcing low-S, so browser wallets that refuse raw digest signing can own accounts.
 
 ### Threshold Policy — `policies/threshold-policy/` ✅
 
