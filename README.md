@@ -109,6 +109,10 @@ Thin wrapper around OZ's `stellar-accounts` spending-limit policy. Enforces a ro
 
 Singleton, permissioned contract that lets `latch-relayer` sponsor gasless transactions for hook-hasp accounts holding no XLM. Thin wrapper around OZ's `stellar-fee-abstraction` helpers, following OZ's `examples/fee-forwarder-permissioned` reference. An account signs one authorization tree covering `forward()`, with sub-invocations for the fee-token `approve` and the actual target call; the relayer (gated to the `executor` role) fills in the real `fee_amount` (`<=` the user's signed cap) and submits, paying the network's XLM fee itself. The contract collects the fee and forwards the target call atomically — either both succeed or the whole transaction reverts. `enable_fee_token`/`disable_fee_token`/`sweep_tokens` are manager-gated. Off-chain quoting, holding the executor credential, and submitting `forward()` transactions are out of scope here — tracked in the companion `latch-relayer` issue.
 
+### Timelock Vault — `templates/timelock-vault/` ✅
+
+Per-user lock template: funds unlock at a single ledger by default, or across an ordered multi-tranche schedule (`initialize_tranche_schedule`, up to 24 tranches) that caps cumulative withdrawals at each tranche's `max_cumulative_bps` with floor rounding. Per-token deposited/withdrawn accounting also covers funds sent directly to the vault address, so tranche caps never strand unsolicited balances.
+
 ### Demo — `demo/` ⚠️
 
 Not part of the shipped contract lineup — not deployed for real use, not wired into anything. `modified-ed25519-verifier` was built to prove a one-off demo (a Phantom-held key deploying and owning a hook-hasp smart account on-chain), not a real product feature: hook-hasp and Phantom are separate browser extensions, and nothing gives hook-hasp's own extension an ongoing way to drive Phantom's signing popup afterward. Kept as a worked reference for the general "wallet popup won't sign a raw hash" wrapping pattern — see its module doc.
