@@ -1,0 +1,3 @@
+# Relayer anti-griefing gate (#253)
+Zero-RPC structural validation (size, base64, strkey checksum, enabled fee token, signature expiry, fee cap), tiered sliding-window limits (IP / smart account / API key, separate `quote` and `submit` buckets), failure streak/ratio driven exponential cooldowns with audit events, and `Retry-After` / `X-RateLimit-*` headers on 429. Ports: `WindowStore` (Redis ZSET), `AuditLog`; in-memory adapter included.
+Not included: Redis adapter, HTTP middleware wiring in latch-relayer, XDR decoding of the expiration ledger (caller supplies parsed fields), target-contract policy lists, k6/Autocannon load tests, the <2ms benchmark. Tests not run.
