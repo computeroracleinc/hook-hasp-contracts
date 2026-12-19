@@ -1,0 +1,11 @@
+type Query {
+  account(address: String!): Account
+  accountEvents(address: String!, type: String, fromLedger: Int, toLedger: Int, txHash: String, first: Int = 50, after: String): EventConnection!
+  accountsBySigner(signerKeyHash: String!): [String!]!
+  feeForwarderAnalytics(bucket: Bucket = DAY): [FeeBucket!]!
+}
+enum Bucket { HOUR DAY }
+type Account { address: String! createdLedger: Int wasmHash: String signers: [String!]! contextRules: [Int!]! satellites: [String!]! }
+type Event { eventId: String! eventType: String! txHash: String! ledgerSeq: Int! payload: String! }
+type EventConnection { nodes: [Event!]! nextCursor: String }
+type FeeBucket { bucketStart: Int! sponsoredCalls: Int! gasConsumed: String! feeTokenVolume: String! }
