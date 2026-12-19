@@ -1,0 +1,3 @@
+# Executor account pool (#252)
+LRU selection of idle executors via lease locks (`LeaseStore`, Redis `SET NX PX` in production), cached per-executor sequence numbers with resync on restart and `tx_bad_seq`, polling confirmation with `FeeBumpTransaction` escalation after 2 stuck ledgers up to a fee cap, and relayId idempotency (`IdempotencyStore`). Chain access and signing are behind `ChainPort`; no keys are handled.
+Not included: Redis / Horizon / RPC adapters, XDR building and signing, membership check against fee-forwarder `executors`, lease renewal for long confirmations, real-ledger concurrency tests. Tests not run.
