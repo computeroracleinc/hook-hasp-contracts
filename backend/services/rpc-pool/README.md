@@ -1,0 +1,3 @@
+# Soroban RPC pool (#251)
+Prioritised/weighted upstreams, `getHealth` + `getLatestLedger` probing with lag (> `maxLag`) and error-rate demotion, smooth weighted round-robin, single failover on 5xx/429/timeout, ~5s cache keyed by `(method, ledger, params)`, `sendTransaction` only via an uncached `send()`, per-upstream error/failover/p50/p95 metrics. `Transport` is a port; `now` is injectable.
+Not included: HTTP transport adapter, Redis cache backend (in-memory LRU-ish map only), Prometheus exporter and real histograms, the <2s failover timing guarantee beyond `timeoutMs`, mocked-HTTP chaos tests, the `@hook-hasp/rpc-pool` package.json (no workspace files touched). Tests not run.
