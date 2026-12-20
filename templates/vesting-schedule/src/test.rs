@@ -53,16 +53,36 @@ fn create_fixture<'a>(
     end_ledger: u32,
     total_amount: i128,
 ) -> TestFixture<'a> {
+    create_fixture_with_revocation(start_ledger, cliff_ledger, end_ledger, total_amount, false)
+}
+
+fn create_fixture_with_revocation<'a>(
+    start_ledger: u32,
+    cliff_ledger: Option<u32>,
+    end_ledger: u32,
+    total_amount: i128,
+    revocable: bool,
+) -> TestFixture<'a> {
     let env = Env::default();
     env.mock_all_auths();
 
     let owner = Address::generate(&env);
+    let grantor = revocable.then(|| Address::generate(&env));
     let token_id = env.register(MockTokenContract, ());
     let token_client = MockTokenContractClient::new(&env, &token_id);
 
     let vesting_id = env.register(
         VestingScheduleContract,
-        (owner.clone(), token_id.clone(), total_amount, start_ledger, cliff_ledger, end_ledger),
+        (
+            owner.clone(),
+            token_id.clone(),
+            total_amount,
+            start_ledger,
+            cliff_ledger,
+            end_ledger,
+            revocable,
+            grantor,
+        ),
     );
     let client = VestingScheduleContractClient::new(&env, &vesting_id);
 
@@ -218,7 +238,16 @@ fn test_claim_from_non_owner_is_rejected() {
 
     let vesting_id = env.register(
         VestingScheduleContract,
-        (owner.clone(), token_id.clone(), 1000i128, 100u32, None::<u32>, 200u32),
+        (
+            owner.clone(),
+            token_id.clone(),
+            1000i128,
+            100u32,
+            None::<u32>,
+            200u32,
+            false,
+            None::<Address>,
+        ),
     );
     let client = VestingScheduleContractClient::new(&env, &vesting_id);
     token_client.mint(&vesting_id, &1000);
@@ -230,6 +259,112 @@ fn test_claim_from_non_owner_is_rejected() {
     // Calling claim without mocking or providing owner auth fails auth check
     let res = client.try_claim(&beneficiary);
     assert!(res.is_err());
+}
+
+#[test]
+fn test_revoke_before_cliff_returns_all_tokens() {
+    let fixture = create_fixture_with_revocation(100, Some(150), 200, 1000, true);
+    fixture.env.ledger().set_sequence_number(140);
+    let clawback_to = Address::generate(&fixture.env);
+
+    fixture.client.revoke(&clawback_to);
+
+    assert_eq!(fixture.token_client.balance(&clawback_to), 1000);
+    assert_eq!(fixture.token_client.balance(&fixture.vesting_id), 0);
+    assert_eq!(fixture.client.vested_amount(), 0);
+    assert_eq!(fixture.client.claimable_amount(), 0);
+    assert_eq!(fixture.client.get_schedule().revoked_at_ledger, Some(140));
+}
+
+#[test]
+fn test_revoke_mid_vesting_preserves_claimed_and_unclaimed_vested_tokens() {
+    let fixture = create_fixture_with_revocation(100, None, 200, 1000, true);
+    let beneficiary = Address::generate(&fixture.env);
+    let clawback_to = Address::generate(&fixture.env);
+
+    fixture.env.ledger().set_sequence_number(125);
+    assert_eq!(fixture.client.claim(&beneficiary), 250);
+    fixture.env.ledger().set_sequence_number(160);
+    fixture.client.revoke(&clawback_to);
+
+    assert_eq!(fixture.token_client.balance(&beneficiary), 250);
+    assert_eq!(fixture.token_client.balance(&clawback_to), 400);
+    assert_eq!(fixture.token_client.balance(&fixture.vesting_id), 350);
+    assert_eq!(fixture.client.vested_amount(), 600);
+    assert_eq!(fixture.client.claimable_amount(), 350);
+
+    fixture.env.ledger().set_sequence_number(190);
+    assert_eq!(fixture.client.vested_amount(), 600);
+    assert_eq!(fixture.client.claimable_amount(), 350);
+    assert_eq!(fixture.client.claim(&beneficiary), 350);
+    assert_eq!(fixture.token_client.balance(&beneficiary), 600);
+    assert_eq!(fixture.token_client.balance(&fixture.vesting_id), 0);
+}
+
+#[test]
+fn test_revoke_after_full_vesting_claws_back_nothing() {
+    let fixture = create_fixture_with_revocation(100, None, 200, 1000, true);
+    fixture.env.ledger().set_sequence_number(200);
+    let beneficiary = Address::generate(&fixture.env);
+    let clawback_to = Address::generate(&fixture.env);
+
+    fixture.client.revoke(&clawback_to);
+
+    assert_eq!(fixture.token_client.balance(&clawback_to), 0);
+    assert_eq!(fixture.token_client.balance(&fixture.vesting_id), 1000);
+    fixture.env.ledger().set_sequence_number(250);
+    assert_eq!(fixture.client.vested_amount(), 1000);
+    assert_eq!(fixture.client.claim(&beneficiary), 1000);
+    assert_eq!(fixture.token_client.balance(&beneficiary), 1000);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #8)")]
+fn test_non_revocable_schedule_rejects_revoke() {
+    let fixture = create_fixture(100, None, 200, 1000);
+    let clawback_to = Address::generate(&fixture.env);
+
+    fixture.client.revoke(&clawback_to);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #9)")]
+fn test_double_revocation_is_rejected() {
+    let fixture = create_fixture_with_revocation(100, None, 200, 1000, true);
+    let clawback_to = Address::generate(&fixture.env);
+
+    fixture.client.revoke(&clawback_to);
+    fixture.client.revoke(&clawback_to);
+}
+
+#[test]
+fn test_revoke_requires_grantor_authorization() {
+    let env = Env::default();
+    let owner = Address::generate(&env);
+    let grantor = Address::generate(&env);
+    let token_id = env.register(MockTokenContract, ());
+    let token_client = MockTokenContractClient::new(&env, &token_id);
+    let vesting_id = env.register(
+        VestingScheduleContract,
+        (
+            owner,
+            token_id.clone(),
+            1000i128,
+            100u32,
+            None::<u32>,
+            200u32,
+            true,
+            Some(grantor),
+        ),
+    );
+    let client = VestingScheduleContractClient::new(&env, &vesting_id);
+    token_client.mint(&vesting_id, &1000);
+    env.ledger().set_sequence_number(150);
+
+    let clawback_to = Address::generate(&env);
+    assert!(client.try_revoke(&clawback_to).is_err());
+    assert_eq!(token_client.balance(&vesting_id), 1000);
+    assert_eq!(token_client.balance(&clawback_to), 0);
 }
 
 // ################## ROUNDING & PRECISION TESTS ##################
@@ -308,7 +443,10 @@ fn test_constructor_rejects_zero_amount() {
     let owner = Address::generate(&env);
     let token = Address::generate(&env);
 
-    env.register(VestingScheduleContract, (owner, token, 0i128, 100u32, None::<u32>, 200u32));
+    env.register(
+        VestingScheduleContract,
+        (owner, token, 0i128, 100u32, None::<u32>, 200u32, false, None::<Address>),
+    );
 }
 
 #[test]
@@ -318,7 +456,10 @@ fn test_constructor_rejects_negative_amount() {
     let owner = Address::generate(&env);
     let token = Address::generate(&env);
 
-    env.register(VestingScheduleContract, (owner, token, -500i128, 100u32, None::<u32>, 200u32));
+    env.register(
+        VestingScheduleContract,
+        (owner, token, -500i128, 100u32, None::<u32>, 200u32, false, None::<Address>),
+    );
 }
 
 #[test]
@@ -328,7 +469,10 @@ fn test_constructor_rejects_start_equal_end() {
     let owner = Address::generate(&env);
     let token = Address::generate(&env);
 
-    env.register(VestingScheduleContract, (owner, token, 1000i128, 100u32, None::<u32>, 100u32));
+    env.register(
+        VestingScheduleContract,
+        (owner, token, 1000i128, 100u32, None::<u32>, 100u32, false, None::<Address>),
+    );
 }
 
 #[test]
@@ -338,7 +482,10 @@ fn test_constructor_rejects_start_greater_than_end() {
     let owner = Address::generate(&env);
     let token = Address::generate(&env);
 
-    env.register(VestingScheduleContract, (owner, token, 1000i128, 200u32, None::<u32>, 100u32));
+    env.register(
+        VestingScheduleContract,
+        (owner, token, 1000i128, 200u32, None::<u32>, 100u32, false, None::<Address>),
+    );
 }
 
 #[test]
@@ -348,7 +495,10 @@ fn test_constructor_rejects_cliff_before_start() {
     let owner = Address::generate(&env);
     let token = Address::generate(&env);
 
-    env.register(VestingScheduleContract, (owner, token, 1000i128, 100u32, Some(90u32), 200u32));
+    env.register(
+        VestingScheduleContract,
+        (owner, token, 1000i128, 100u32, Some(90u32), 200u32, false, None::<Address>),
+    );
 }
 
 #[test]
@@ -358,7 +508,10 @@ fn test_constructor_rejects_cliff_after_end() {
     let owner = Address::generate(&env);
     let token = Address::generate(&env);
 
-    env.register(VestingScheduleContract, (owner, token, 1000i128, 100u32, Some(210u32), 200u32));
+    env.register(
+        VestingScheduleContract,
+        (owner, token, 1000i128, 100u32, Some(210u32), 200u32, false, None::<Address>),
+    );
 }
 
 // Note: The AlreadyInitialized (error #1) guard is exercised at the Rust level
@@ -387,6 +540,9 @@ fn test_getters_and_queries() {
             cliff_ledger: Some(150),
             end_ledger: 200,
             claimed_amount: 0,
+            revocable: false,
+            grantor: None,
+            revoked_at_ledger: None,
         }
     );
 }
@@ -424,9 +580,17 @@ fn test_end_to_end_deployment_and_claim_via_smart_account() {
     let total_amount = 5_000i128;
     let start_ledger = 100u32;
     let end_ledger = 600u32;
-    let init_args: soroban_sdk::Vec<Val> =
-        (&account_id, &token_id, total_amount, start_ledger, None::<u32>, end_ledger)
-            .into_val(&env);
+    let init_args: soroban_sdk::Vec<Val> = (
+        &account_id,
+        &token_id,
+        total_amount,
+        start_ledger,
+        None::<u32>,
+        end_ledger,
+        false,
+        None::<Address>,
+    )
+        .into_val(&env);
 
     let vesting_id = smart_account_client.deploy_contract(&wasm_hash, &salt, &init_args);
     let vesting_client = VestingScheduleContractClient::new(&env, &vesting_id);
@@ -633,7 +797,16 @@ fn test_safe_transfer_accepts_bool_true_token() {
     let token_id = env.register(MockBoolTrueToken, ());
     let vesting_id = env.register(
         VestingScheduleContract,
-        (owner, token_id, 1_000i128, 100u32, None::<u32>, 200u32),
+        (
+            owner,
+            token_id,
+            1_000i128,
+            100u32,
+            None::<u32>,
+            200u32,
+            false,
+            None::<Address>,
+        ),
     );
     let client = VestingScheduleContractClient::new(&env, &vesting_id);
 
@@ -651,7 +824,16 @@ fn test_safe_transfer_rejects_bool_false_token() {
     let token_id = env.register(MockBoolFalseToken, ());
     let vesting_id = env.register(
         VestingScheduleContract,
-        (owner, token_id, 1_000i128, 100u32, None::<u32>, 200u32),
+        (
+            owner,
+            token_id,
+            1_000i128,
+            100u32,
+            None::<u32>,
+            200u32,
+            false,
+            None::<Address>,
+        ),
     );
     let client = VestingScheduleContractClient::new(&env, &vesting_id);
 

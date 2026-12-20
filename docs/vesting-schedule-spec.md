@@ -9,7 +9,7 @@ The vesting schedule contract is a natural generalization of a timelock vault: i
 It follows the **"personal contract" model**:
 - A lightweight satellite contract owned by the user's smart account C-address.
 - Holds SEP-41 tokens and exposes a dedicated `claim` entrypoint.
-- Non-revocable: once deployed and funded, the vesting schedule cannot be cancelled, modified, or drained by any third party.
+- Optional revocation: when enabled at construction, only the configured grantor may revoke the schedule and recover its unvested tokens.
 - Discoverable: clients can identify the contract bytecode and display a vesting-specific schedule interface distinct from a plain vault.
 
 ## Single-Token Design
@@ -30,9 +30,13 @@ pub fn __constructor(
     start_ledger: u32,
     cliff_ledger: Option<u32>,
     end_ledger: u32,
+    revocable: bool,
+    grantor: Option<Address>,
 );
 
 pub fn claim(e: Env, to: Address) -> i128;
+
+pub fn revoke(e: Env, clawback_to: Address);
 
 pub fn get_schedule(e: Env) -> ScheduleData;
 
@@ -58,12 +62,15 @@ Initializes the vesting schedule.
 - `start_ledger: u32` — Ledger sequence where linear vesting starts.
 - `cliff_ledger: Option<u32>` — Optional cliff ledger. When specified, must satisfy `start_ledger <= cliff_ledger <= end_ledger`.
 - `end_ledger: u32` — Ledger sequence where 100% of tokens are vested (must be `> start_ledger`).
+- `revocable: bool` — Whether the schedule can be revoked by its grantor.
+- `grantor: Option<Address>` — Required when `revocable` is true; must be `None` when false.
 
 #### Validations
 - Fails with `AlreadyInitialized` (`1`) if already initialized.
 - Fails with `InvalidAmount` (`2`) if `total_amount <= 0`.
 - Fails with `InvalidLedgerRange` (`3`) if `start_ledger >= end_ledger`.
 - Fails with `InvalidCliffLedger` (`4`) if `cliff_ledger` is before `start_ledger` or after `end_ledger`.
+- Fails with `InvalidGrantor` (`7`) if `revocable` and `grantor` are inconsistent.
 
 ### `claim`
 
@@ -71,6 +78,13 @@ Calculates the amount vested as of `e.ledger().sequence()`, subtracts `claimed_a
 
 - Requires `owner.require_auth()`.
 - Returns the amount actually released (`0` if nothing is currently claimable, e.g. before start or before cliff).
+
+### `revoke`
+
+Requires authorization from the configured grantor. A revocable schedule may be revoked only once. The contract records the current ledger as `revoked_at_ledger`, then transfers `total_amount - vested_amount` to `clawback_to` when the amount is positive. The vested amount at revocation, less any prior claims, remains claimable by the beneficiary; subsequent vesting calculations are capped at the revocation ledger.
+
+- Fails with `NotRevocable` (`8`) for a non-revocable schedule.
+- Fails with `AlreadyRevoked` (`9`) after a prior revocation.
 
 ## Mathematical Specification & Rounding
 
@@ -110,6 +124,9 @@ pub struct ScheduleData {
     pub cliff_ledger: Option<u32>,
     pub end_ledger: u32,
     pub claimed_amount: i128,
+    pub revocable: bool,
+    pub grantor: Option<Address>,
+    pub revoked_at_ledger: Option<u32>,
 }
 ```
 
@@ -126,6 +143,9 @@ Every entrypoint automatically extends instance TTL:
 | 3 | `InvalidLedgerRange` | `start_ledger >= end_ledger`. |
 | 4 | `InvalidCliffLedger` | `cliff_ledger` specified outside the $[start\_ledger, end\_ledger]$ range. |
 | 5 | `NotInitialized` | `claim` or query called on an uninitialized contract instance. |
+| 7 | `InvalidGrantor` | `revocable` and `grantor` are inconsistent at construction. |
+| 8 | `NotRevocable` | `revoke` called on a non-revocable schedule. |
+| 9 | `AlreadyRevoked` | `revoke` called after the schedule was already revoked. |
 
 ## Events
 
@@ -140,6 +160,8 @@ pub struct ScheduleCreated {
     pub start_ledger: u32,
     pub cliff_ledger: Option<u32>,
     pub end_ledger: u32,
+    pub revocable: bool,
+    pub grantor: Option<Address>,
 }
 
 #[contractevent]
@@ -149,6 +171,19 @@ pub struct Claimed {
     #[topic]
     pub to: Address,
     pub amount: i128,
+    pub ledger: u32,
+}
+
+#[contractevent]
+pub struct ScheduleRevoked {
+    #[topic]
+    pub owner: Address,
+    #[topic]
+    pub grantor: Address,
+    #[topic]
+    pub clawback_to: Address,
+    pub vested_amount: i128,
+    pub clawed_back_amount: i128,
     pub ledger: u32,
 }
 ```

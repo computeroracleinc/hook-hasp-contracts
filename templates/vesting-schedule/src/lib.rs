@@ -12,8 +12,8 @@
 //!   construction time.
 //! - **Owner authorization**: Only the configured `owner` address can invoke
 //!   `claim`.
-//! - **Non-revocable**: Once deployed and funded, vesting is unconditional and
-//!   cannot be cancelled or redirected by a third party.
+//! - **Optional revocation**: Grantors may recover only unvested tokens while
+//!   preserving the beneficiary's vested amount.
 //! - **Exact arithmetic**: Uses wide integer multiplication to guarantee that
 //!   rounding leaves zero residual dust upon schedule completion, with no
 //!   overflow up to `i128::MAX`.
@@ -77,6 +77,12 @@ pub struct ScheduleData {
     pub end_ledger: u32,
     /// Cumulative token amount claimed so far.
     pub claimed_amount: i128,
+    /// Whether the grantor may revoke the unvested portion of this schedule.
+    pub revocable: bool,
+    /// Grantor authorized to revoke this schedule, when revocable.
+    pub grantor: Option<Address>,
+    /// Ledger sequence at which the schedule was revoked.
+    pub revoked_at_ledger: Option<u32>,
 }
 
 // ################## ERRORS ##################
@@ -102,6 +108,12 @@ pub enum VestingScheduleError {
     /// A token transfer failed — the token contract returned an error, returned
     /// `false`, or returned a non-standard value the contract cannot accept.
     TokenTransferFailed = 6,
+    /// Revocable schedules require a grantor and non-revocable schedules do not.
+    InvalidGrantor = 7,
+    /// The schedule is not revocable.
+    NotRevocable = 8,
+    /// The schedule has already been revoked.
+    AlreadyRevoked = 9,
 }
 
 // ################## EVENTS ##################
@@ -118,6 +130,8 @@ pub struct ScheduleCreated {
     pub start_ledger: u32,
     pub cliff_ledger: Option<u32>,
     pub end_ledger: u32,
+    pub revocable: bool,
+    pub grantor: Option<Address>,
 }
 
 /// Event emitted when vested tokens are claimed.
@@ -132,6 +146,21 @@ pub struct Claimed {
     pub ledger: u32,
 }
 
+/// Event emitted when the grantor revokes a vesting schedule.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ScheduleRevoked {
+    #[topic]
+    pub owner: Address,
+    #[topic]
+    pub grantor: Address,
+    #[topic]
+    pub clawback_to: Address,
+    pub vested_amount: i128,
+    pub clawed_back_amount: i128,
+    pub ledger: u32,
+}
+
 /// Emits the [`ScheduleCreated`] event.
 pub fn emit_schedule_created(
     e: &Env,
@@ -141,6 +170,8 @@ pub fn emit_schedule_created(
     start_ledger: u32,
     cliff_ledger: Option<u32>,
     end_ledger: u32,
+    revocable: bool,
+    grantor: Option<Address>,
 ) {
     ScheduleCreated {
         owner: owner.clone(),
@@ -149,6 +180,8 @@ pub fn emit_schedule_created(
         start_ledger,
         cliff_ledger,
         end_ledger,
+        revocable,
+        grantor,
     }
     .publish(e);
 }
@@ -156,6 +189,27 @@ pub fn emit_schedule_created(
 /// Emits the [`Claimed`] event.
 pub fn emit_claimed(e: &Env, owner: &Address, to: &Address, amount: i128, ledger: u32) {
     Claimed { owner: owner.clone(), to: to.clone(), amount, ledger }.publish(e);
+}
+
+/// Emits the [`ScheduleRevoked`] event.
+pub fn emit_schedule_revoked(
+    e: &Env,
+    owner: &Address,
+    grantor: &Address,
+    clawback_to: &Address,
+    vested_amount: i128,
+    clawed_back_amount: i128,
+    ledger: u32,
+) {
+    ScheduleRevoked {
+        owner: owner.clone(),
+        grantor: grantor.clone(),
+        clawback_to: clawback_to.clone(),
+        vested_amount,
+        clawed_back_amount,
+        ledger,
+    }
+    .publish(e);
 }
 
 // ################## CONTRACT ##################
@@ -178,6 +232,8 @@ impl VestingScheduleContract {
     ///   <= end_ledger`).
     /// * `end_ledger` - The ledger sequence where vesting completes (must be >
     ///   `start_ledger`).
+    /// * `revocable` - Whether the grantor may recover unvested tokens.
+    /// * `grantor` - The authorized grantor when `revocable` is true.
     ///
     /// # Errors
     ///
@@ -200,6 +256,8 @@ impl VestingScheduleContract {
         start_ledger: u32,
         cliff_ledger: Option<u32>,
         end_ledger: u32,
+        revocable: bool,
+        grantor: Option<Address>,
     ) {
         if e.storage().instance().has(&DataKey::Schedule) {
             panic_with_error!(&e, VestingScheduleError::AlreadyInitialized);
@@ -215,6 +273,9 @@ impl VestingScheduleContract {
                 panic_with_error!(&e, VestingScheduleError::InvalidCliffLedger);
             }
         }
+        if revocable != grantor.is_some() {
+            panic_with_error!(&e, VestingScheduleError::InvalidGrantor);
+        }
 
         let schedule = ScheduleData {
             owner: owner.clone(),
@@ -224,6 +285,9 @@ impl VestingScheduleContract {
             cliff_ledger,
             end_ledger,
             claimed_amount: 0,
+            revocable,
+            grantor: grantor.clone(),
+            revoked_at_ledger: None,
         };
 
         e.storage().instance().set(&DataKey::Schedule, &schedule);
@@ -237,6 +301,8 @@ impl VestingScheduleContract {
             start_ledger,
             cliff_ledger,
             end_ledger,
+            revocable,
+            grantor,
         );
     }
 
@@ -265,13 +331,7 @@ impl VestingScheduleContract {
         schedule.owner.require_auth();
 
         let current_ledger = e.ledger().sequence();
-        let vested = compute_vested(
-            schedule.total_amount,
-            schedule.start_ledger,
-            schedule.cliff_ledger,
-            schedule.end_ledger,
-            current_ledger,
-        );
+        let vested = schedule_vested_amount(&schedule, current_ledger);
 
         let claimable = vested.saturating_sub(schedule.claimed_amount).max(0);
         if claimable > 0 {
@@ -294,6 +354,58 @@ impl VestingScheduleContract {
         claimable
     }
 
+    /// Revokes the schedule and transfers only its unvested tokens to
+    /// `clawback_to`. Tokens vested at revocation remain claimable by `owner`.
+    pub fn revoke(e: Env, clawback_to: Address) {
+        extend_instance_ttl(&e);
+        let mut schedule = get_schedule_data(&e);
+        if !schedule.revocable {
+            panic_with_error!(&e, VestingScheduleError::NotRevocable);
+        }
+        if schedule.revoked_at_ledger.is_some() {
+            panic_with_error!(&e, VestingScheduleError::AlreadyRevoked);
+        }
+
+        let grantor = schedule
+            .grantor
+            .clone()
+            .unwrap_or_else(|| panic_with_error!(&e, VestingScheduleError::InvalidGrantor));
+        grantor.require_auth();
+
+        let ledger = e.ledger().sequence();
+        let vested = compute_vested(
+            schedule.total_amount,
+            schedule.start_ledger,
+            schedule.cliff_ledger,
+            schedule.end_ledger,
+            ledger,
+        );
+        let clawed_back = schedule.total_amount - vested;
+
+        schedule.revoked_at_ledger = Some(ledger);
+        e.storage().instance().set(&DataKey::Schedule, &schedule);
+
+        if clawed_back > 0 {
+            safe_transfer(
+                &e,
+                &schedule.token,
+                &e.current_contract_address(),
+                &clawback_to,
+                &clawed_back,
+            );
+        }
+
+        emit_schedule_revoked(
+            &e,
+            &schedule.owner,
+            &grantor,
+            &clawback_to,
+            vested,
+            clawed_back,
+            ledger,
+        );
+    }
+
     /// Returns the full stored schedule data.
     pub fn get_schedule(e: Env) -> ScheduleData {
         extend_instance_ttl(&e);
@@ -304,13 +416,7 @@ impl VestingScheduleContract {
     pub fn vested_amount(e: Env) -> i128 {
         extend_instance_ttl(&e);
         let schedule = get_schedule_data(&e);
-        compute_vested(
-            schedule.total_amount,
-            schedule.start_ledger,
-            schedule.cliff_ledger,
-            schedule.end_ledger,
-            e.ledger().sequence(),
-        )
+        schedule_vested_amount(&schedule, e.ledger().sequence())
     }
 
     /// Returns the amount currently claimable (`vested_amount -
@@ -318,13 +424,7 @@ impl VestingScheduleContract {
     pub fn claimable_amount(e: Env) -> i128 {
         extend_instance_ttl(&e);
         let schedule = get_schedule_data(&e);
-        let vested = compute_vested(
-            schedule.total_amount,
-            schedule.start_ledger,
-            schedule.cliff_ledger,
-            schedule.end_ledger,
-            e.ledger().sequence(),
-        );
+        let vested = schedule_vested_amount(&schedule, e.ledger().sequence());
         vested.saturating_sub(schedule.claimed_amount).max(0)
     }
 
@@ -358,6 +458,18 @@ fn get_schedule_data(e: &Env) -> ScheduleData {
         .instance()
         .get(&DataKey::Schedule)
         .unwrap_or_else(|| panic_with_error!(e, VestingScheduleError::NotInitialized))
+}
+
+fn schedule_vested_amount(schedule: &ScheduleData, current_ledger: u32) -> i128 {
+    let calculation_ledger =
+        schedule.revoked_at_ledger.map(|revoked| current_ledger.min(revoked)).unwrap_or(current_ledger);
+    compute_vested(
+        schedule.total_amount,
+        schedule.start_ledger,
+        schedule.cliff_ledger,
+        schedule.end_ledger,
+        calculation_ledger,
+    )
 }
 
 /// Computes the cumulative amount vested at `current_ledger`.
