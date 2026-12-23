@@ -1,0 +1,33 @@
+---
+title: Hook-Hasp Developer Documentation
+description: Smart-account toolkit for Soroban — verifiers, policies, fee-forwarding, and gasless relaying.
+template: splash
+hero:
+  tagline: Build verifier-agnostic smart accounts on Stellar Soroban.
+  actions:
+    - text: Quickstart
+      link: /get-started/quickstart/
+      icon: right-arrow
+      variant: primary
+    - text: GitHub
+      link: https://github.com/computeroracleinc/hook-hasp-contracts
+      icon: external
+---
+
+## What is Hook-Hasp?
+
+Hook-Hasp is a modular smart-account toolkit for the Soroban smart-contract
+platform on Stellar. It provides:
+
+- **Latch Contracts** — factory-deployable smart accounts with pluggable
+  authentication verifiers (WebAuthn passkeys, hardware wallets, multi-sig)
+  and spending-policy enforcement.
+- **Fee Forwarder** — gasless transaction relaying with executor rotation and
+  circuit-breaker protection.
+- **TypeScript SDK** — a typed client library for integrating smart accounts
+  into dApps.
+- **Event Indexer** — PostgreSQL-backed streaming of contract events for
+  analytics and notifications.
+
+Browse the sidebar to find contract specs, integration guides, security
+documentation, and operator runbooks.
