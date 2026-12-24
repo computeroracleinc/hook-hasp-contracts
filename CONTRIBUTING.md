@@ -155,5 +155,9 @@ reviewed it.
 ## All Set
 
 If you have questions, open an [issue](https://github.com/3K1-Labs/latch-contracts/issues).
+If you hit a build or runtime error first, check
+[`docs/TROUBLESHOOTING_FAQ.md`](docs/TROUBLESHOOTING_FAQ.md) — it covers the most common
+Soroban build targets, nightly `rustfmt`, deployment order, and WebAuthn pitfalls with exact
+commands.
 
 Thanks for your time and code!
