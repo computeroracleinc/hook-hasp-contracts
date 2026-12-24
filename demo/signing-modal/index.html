@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Latch Transaction Review</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main>
+    <div class="prototype-bar">
+      <label for="scenario-select">Prototype scenario</label>
+      <select id="scenario-select">
+        <option value="transfer">Simple transfer</option>
+        <option value="swap">Gasless sponsored swap</option>
+        <option value="batch">5-step batch transfer</option>
+        <option value="upgrade">High-risk account upgrade</option>
+      </select>
+    </div>
+
+    <section class="modal" aria-labelledby="modal-title">
+      <header class="modal-header">
+        <div class="header-top">
+          <span id="network-badge" class="network-badge"></span>
+          <span id="execution-mode" class="mode-badge"></span>
+        </div>
+        <h1 id="modal-title">Review and approve</h1>
+        <div class="account-line">
+          <div>
+            <span id="account-name" class="account-name"></span>
+            <code id="account-address"></code>
+          </div>
+          <span id="signing-method" class="signing-method"></span>
+        </div>
+      </header>
+
+      <section class="zone net-zone" aria-labelledby="impact-title">
+        <h2 id="impact-title">Net balance impact</h2>
+        <div id="net-impact" class="impact-pills"></div>
+      </section>
+
+      <section class="zone action-zone" aria-labelledby="actions-title">
+        <h2 id="actions-title">What this request does</h2>
+        <div id="action-tree" class="action-tree"></div>
+      </section>
+
+      <section id="risk-zone" class="zone risk-zone" aria-labelledby="risk-title">
+        <h2 id="risk-title">Before you approve</h2>
+        <div id="risk-content"></div>
+      </section>
+
+      <footer class="modal-footer">
+        <div class="expiry-row">
+          <span>Signature expires</span>
+          <strong id="expiry-timer" aria-live="polite"></strong>
+        </div>
+        <details class="raw-details">
+          <summary>Inspect raw XDR &amp; auth hash</summary>
+          <div class="raw-grid">
+            <div>
+              <span>Raw XDR</span>
+              <code id="raw-xdr"></code>
+            </div>
+            <div>
+              <span>Auth hash</span>
+              <code id="auth-hash"></code>
+            </div>
+          </div>
+        </details>
+        <div id="signing-status" class="signing-status" aria-live="assertive"></div>
+        <div class="actions">
+          <button id="reject-button" class="reject" type="button">Reject</button>
+          <button id="confirm-button" class="confirm" type="button">Approve</button>
+        </div>
+      </footer>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
