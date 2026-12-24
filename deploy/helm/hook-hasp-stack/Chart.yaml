@@ -1,0 +1,12 @@
+apiVersion: v2
+name: hook-hasp-stack
+description: Production Kubernetes Helm chart for the Hook-HASP backend services (relayer-api, event-indexer, multisig-aggregator, ttl-keeper, treasury-monitor, ws-gateway).
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - soroban
+  - stellar
+  - hook-hasp
+  - relayer
+  - kubernetes

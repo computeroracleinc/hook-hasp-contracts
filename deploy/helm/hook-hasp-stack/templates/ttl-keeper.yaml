@@ -1,0 +1,48 @@
+{{- if .Values.ttlKeeper.enabled }}
+{{- $name := printf "%s-ttl-keeper" (include "hook-hasp-stack.fullname" .) -}}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "hook-hasp-stack.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ttl-keeper
+spec:
+  schedule: {{ .Values.ttlKeeper.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: {{ .Values.ttlKeeper.successfulJobsHistoryLimit }}
+  failedJobsHistoryLimit: {{ .Values.ttlKeeper.failedJobsHistoryLimit }}
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            {{- include "hook-hasp-stack.labels" . | nindent 12 }}
+            app.kubernetes.io/name: {{ include "hook-hasp-stack.name" . }}
+            app.kubernetes.io/component: ttl-keeper
+        spec:
+          serviceAccountName: {{ include "hook-hasp-stack.serviceAccountName" . }}
+          automountServiceAccountToken: false
+          restartPolicy: OnFailure
+          securityContext:
+            {{- toYaml .Values.podSecurityContext | nindent 12 }}
+          containers:
+            - name: ttl-keeper
+              image: "{{ .Values.global.imageRegistry }}/{{ .Values.ttlKeeper.image.repository }}:{{ .Values.global.imageTag }}"
+              imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+              securityContext:
+                {{- toYaml .Values.containerSecurityContext | nindent 16 }}
+              env:
+                {{- range $k, $v := .Values.ttlKeeper.env }}
+                - name: {{ $k }}
+                  value: {{ $v | quote }}
+                {{- end }}
+              resources:
+                {{- toYaml .Values.ttlKeeper.resources | nindent 16 }}
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: tmp
+              emptyDir: {}
+{{- end }}

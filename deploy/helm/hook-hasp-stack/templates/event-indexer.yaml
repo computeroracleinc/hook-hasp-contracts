@@ -1,0 +1,93 @@
+{{- if .Values.eventIndexer.enabled }}
+{{- $name := printf "%s-event-indexer" (include "hook-hasp-stack.fullname" .) -}}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "hook-hasp-stack.labels" . | nindent 4 }}
+    app.kubernetes.io/component: event-indexer
+spec:
+  serviceName: {{ $name }}
+  replicas: {{ .Values.eventIndexer.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "hook-hasp-stack.name" . }}
+      app.kubernetes.io/component: event-indexer
+  template:
+    metadata:
+      labels:
+        {{- include "hook-hasp-stack.labels" . | nindent 8 }}
+        app.kubernetes.io/name: {{ include "hook-hasp-stack.name" . }}
+        app.kubernetes.io/component: event-indexer
+    spec:
+      serviceAccountName: {{ include "hook-hasp-stack.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: event-indexer
+          image: "{{ .Values.global.imageRegistry }}/{{ .Values.eventIndexer.image.repository }}:{{ .Values.global.imageTag }}"
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.eventIndexer.port }}
+              protocol: TCP
+            - name: metrics
+              containerPort: {{ .Values.eventIndexer.metricsPort }}
+              protocol: TCP
+          env:
+            {{- range $k, $v := .Values.eventIndexer.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          {{- include "hook-hasp-stack.probes" . | nindent 10 }}
+          resources:
+            {{- toYaml .Values.eventIndexer.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "hook-hasp-stack.labels" . | nindent 4 }}
+    app.kubernetes.io/component: event-indexer
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: {{ include "hook-hasp-stack.name" . }}
+    app.kubernetes.io/component: event-indexer
+  ports:
+    - name: http
+      port: {{ .Values.eventIndexer.port }}
+      targetPort: http
+      protocol: TCP
+    - name: metrics
+      port: {{ .Values.eventIndexer.metricsPort }}
+      targetPort: metrics
+      protocol: TCP
+{{- if .Values.eventIndexer.pdb.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "hook-hasp-stack.labels" . | nindent 4 }}
+    app.kubernetes.io/component: event-indexer
+spec:
+  minAvailable: {{ .Values.eventIndexer.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "hook-hasp-stack.name" . }}
+      app.kubernetes.io/component: event-indexer
+{{- end }}
+{{- end }}

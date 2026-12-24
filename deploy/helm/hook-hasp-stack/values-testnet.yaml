@@ -1,0 +1,35 @@
+global:
+  network: testnet
+  imageTag: "testnet-latest"
+
+relayerApi:
+  replicaCount: 2
+  hpa:
+    minReplicas: 2
+    maxReplicas: 5
+  env:
+    SOROBAN_NETWORK_PASSPHRASE: "Test SDF Network ; September 2015"
+    SOROBAN_RPC_URL: "https://soroban-testnet.stellar.org"
+
+eventIndexer:
+  env:
+    SOROBAN_NETWORK_PASSPHRASE: "Test SDF Network ; September 2015"
+    SOROBAN_RPC_URL: "https://soroban-testnet.stellar.org"
+
+multisigAggregator:
+  replicaCount: 2
+  hpa:
+    minReplicas: 2
+    maxReplicas: 4
+
+ttlKeeper:
+  schedule: "0 */6 * * *"
+  env:
+    SOROBAN_NETWORK_PASSPHRASE: "Test SDF Network ; September 2015"
+    SOROBAN_RPC_URL: "https://soroban-testnet.stellar.org"
+
+wsGateway:
+  replicaCount: 2
+  hpa:
+    minReplicas: 2
+    maxReplicas: 4
