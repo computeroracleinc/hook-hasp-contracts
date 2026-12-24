@@ -95,6 +95,36 @@
               { "name": "context_rule_id", "type": "u32" }
             ]
           }
+        },
+        {
+          "name": "sessions_batch_revoked",
+          "rustStruct": "SessionsBatchRevoked",
+          "description": "Emitted when the account owner revokes several sessions in one transaction.",
+          "topics": [
+            { "index": 0, "name": "event_name", "type": "Symbol", "value": "sessions_batch_revoked" },
+            { "index": 1, "name": "smart_account", "type": "Address", "indexed": true }
+          ],
+          "data": {
+            "type": "Map",
+            "fields": [
+              { "name": "session_ids", "type": "Vec<u32>" }
+            ]
+          }
+        },
+        {
+          "name": "all_sessions_revoked",
+          "rustStruct": "AllSessionsRevoked",
+          "description": "Emitted when the account owner invalidates every existing session by advancing the account's session epoch.",
+          "topics": [
+            { "index": 0, "name": "event_name", "type": "Symbol", "value": "all_sessions_revoked" },
+            { "index": 1, "name": "smart_account", "type": "Address", "indexed": true }
+          ],
+          "data": {
+            "type": "Map",
+            "fields": [
+              { "name": "new_epoch", "type": "u32" }
+            ]
+          }
         }
       ]
     },

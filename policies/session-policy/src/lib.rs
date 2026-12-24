@@ -4,8 +4,9 @@ mod allowlist;
 mod pruning;
 
 pub use allowlist::{
-    SessionAccountParams, SessionData, SessionError, SessionRevoked, SessionStorageKey,
-    MAX_SESSION_DURATION, REVOCATION_BITS_PER_WORD,
+    AllSessionsRevoked, SessionAccountParams, SessionData, SessionError, SessionRevoked,
+    SessionStorageKey, SessionsBatchRevoked, MAX_BATCH_REVOCATIONS, MAX_SESSION_DURATION,
+    REVOCATION_BITS_PER_WORD,
 };
 use soroban_sdk::{auth::Context, contract, contractimpl, Address, Env, Symbol, Vec};
 use stellar_accounts::{
@@ -61,18 +62,19 @@ impl Policy for SessionPolicy {
     /// # Arguments
     ///
     /// * `e` - Access to the Soroban environment.
-    /// * `install_params` - Installation parameters containing the allowed function names.
+    /// * `install_params` - Installation parameters containing the allowed
+    ///   function names.
     /// * `context_rule` - The context rule for this policy.
     /// * `smart_account` - The address of the smart account.
     ///
     /// # Errors
     ///
-    /// * [`SessionError::OnlyCallContractAllowed`] - When the context rule type is
-    ///   not `CallContract`.
+    /// * [`SessionError::OnlyCallContractAllowed`] - When the context rule type
+    ///   is not `CallContract`.
     /// * [`SessionError::InvalidAllowedFns`] - When `allowed_fns` is empty or
     ///   exceeds `MAX_ALLOWED_FNS`.
-    /// * [`SessionError::AlreadyInstalled`] - When the policy was already installed
-    ///   for this smart account and context rule.
+    /// * [`SessionError::AlreadyInstalled`] - When the policy was already
+    ///   installed for this smart account and context rule.
     ///
     /// # Events
     ///
@@ -139,6 +141,40 @@ impl SessionPolicy {
         allowlist::revoke_session(e, session_id, &smart_account)
     }
 
+    /// Revokes several sessions in a single transaction. Validation for the
+    /// whole batch runs before any revocation is applied, so a batch naming an
+    /// unknown or duplicate session ID leaves the account's revocation state
+    /// unchanged. Only the smart account owner can call this.
+    ///
+    /// # Errors
+    ///
+    /// * [`SessionError::InvalidBatchRevocation`] - When `session_ids` is empty
+    ///   or exceeds `MAX_BATCH_REVOCATIONS`.
+    /// * Refer to [`SessionError`] for the remaining validation failures.
+    pub fn revoke_sessions_batch(e: &Env, session_ids: Vec<u32>, smart_account: Address) {
+        allowlist::revoke_sessions_batch(e, &session_ids, &smart_account)
+    }
+
+    /// Invalidates every session the smart account currently has, in constant
+    /// gas, by advancing the account's session epoch. Sessions minted after the
+    /// call bind to the new epoch and remain valid. Only the smart account
+    /// owner can call this.
+    ///
+    /// # Errors
+    ///
+    /// * [`SessionError::EpochOverflow`] - When the epoch counter can no longer
+    ///   be advanced.
+    pub fn revoke_all_sessions(e: &Env, smart_account: Address) {
+        allowlist::revoke_all_sessions(e, &smart_account)
+    }
+
+    /// Returns the smart account's current session epoch. Sessions created
+    /// under an earlier epoch are reported as revoked by
+    /// [`SessionPolicy::is_revoked`].
+    pub fn get_session_epoch(e: &Env, smart_account: Address) -> u32 {
+        allowlist::current_session_epoch(e, &smart_account)
+    }
+
     /// Returns whether a session ID has been revoked for the smart account.
     pub fn is_revoked(e: &Env, session_id: u32, smart_account: Address) -> bool {
         allowlist::is_revoked(e, session_id, &smart_account)
@@ -158,8 +194,8 @@ impl SessionPolicy {
     ///
     /// # Errors
     ///
-    /// * [`SessionError::SmartAccountNotInstalled`] - When the smart account does
-    ///   not have a session policy installed.
+    /// * [`SessionError::SmartAccountNotInstalled`] - When the smart account
+    ///   does not have a session policy installed.
     pub fn get_allowed_fns(e: &Env, context_rule_id: u32, smart_account: Address) -> Vec<Symbol> {
         allowlist::get_allowed_fns(e, context_rule_id, &smart_account)
     }

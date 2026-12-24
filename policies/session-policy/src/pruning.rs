@@ -25,14 +25,20 @@ pub fn prune_expired_sessions(
         }
 
         let key = SessionStorageKey::AccountContext(smart_account.clone(), context_rule.id);
+        let epoch_key =
+            SessionStorageKey::SessionCreationEpoch(smart_account.clone(), context_rule.id);
         let had_persistent_entry = e.storage().persistent().has(&key);
         let had_temporary_entry = e.storage().temporary().has(&key);
+        let had_epoch_entry = e.storage().persistent().has(&epoch_key);
 
         if had_persistent_entry {
             e.storage().persistent().remove(&key);
         }
         if had_temporary_entry {
             e.storage().temporary().remove(&key);
+        }
+        if had_epoch_entry {
+            e.storage().persistent().remove(&epoch_key);
         }
         if had_persistent_entry || had_temporary_entry {
             pruned = pruned.saturating_add(1);

@@ -37,21 +37,27 @@ fn prune_removes_only_expired_entries_from_either_storage_tier() {
     let no_expiry = context_rule(&e, 3, None);
 
     e.as_contract(&contract, || {
-        let expired_key =
-            SessionStorageKey::AccountContext(smart_account.clone(), expired.id);
+        let expired_key = SessionStorageKey::AccountContext(smart_account.clone(), expired.id);
         let active_key = SessionStorageKey::AccountContext(smart_account.clone(), active.id);
-        let no_expiry_key =
-            SessionStorageKey::AccountContext(smart_account.clone(), no_expiry.id);
+        let no_expiry_key = SessionStorageKey::AccountContext(smart_account.clone(), no_expiry.id);
+        let expired_epoch_key =
+            SessionStorageKey::SessionCreationEpoch(smart_account.clone(), expired.id);
+        let active_epoch_key =
+            SessionStorageKey::SessionCreationEpoch(smart_account.clone(), active.id);
         let data = SessionData { allowed_fns: vec![&e, soroban_sdk::symbol_short!("set")] };
 
         e.storage().persistent().set(&expired_key, &data);
         e.storage().temporary().set(&active_key, &data);
         e.storage().temporary().set(&no_expiry_key, &data);
+        e.storage().persistent().set(&expired_epoch_key, &0u32);
+        e.storage().persistent().set(&active_epoch_key, &0u32);
 
         let context_rules = vec![&e, expired, active.clone(), no_expiry.clone()];
         assert_eq!(prune_expired_sessions(&e, &context_rules, &smart_account), 1);
         assert!(!e.storage().persistent().has(&expired_key));
         assert!(e.storage().temporary().has(&active_key));
         assert!(e.storage().temporary().has(&no_expiry_key));
+        assert!(!e.storage().persistent().has(&expired_epoch_key));
+        assert!(e.storage().persistent().has(&active_epoch_key));
     });
 }

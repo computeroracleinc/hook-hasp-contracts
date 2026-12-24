@@ -640,7 +640,416 @@ fn revoke_session_requires_smart_account_auth() {
     });
 }
 
-// ################## STORAGE TTL / EXPIRY THRESHOLD TESTS (#186, #187) ##################
+// ################## BATCH AND EPOCH SESSION REVOCATION TESTS
+// ##################
+
+fn revoke_all(e: &Env, policy: &Address, smart_account: &Address) {
+    e.as_contract(policy, || revoke_all_sessions(e, smart_account));
+}
+
+fn revoke_batch(e: &Env, policy: &Address, smart_account: &Address, session_ids: Vec<u32>) {
+    e.as_contract(policy, || revoke_sessions_batch(e, &session_ids, smart_account));
+}
+
+/// Seeds a session-policy storage entry for `session_id` directly, mirroring
+/// `pruning_test.rs`, so batch-boundary tests can install more sessions than
+/// the per-frame `require_auth` budget comfortably allows.
+fn seed_session_storage(e: &Env, policy: &Address, smart_account: &Address, session_id: u32) {
+    e.as_contract(policy, || {
+        let key = SessionStorageKey::AccountContext(smart_account.clone(), session_id);
+        e.storage()
+            .persistent()
+            .set(&key, &SessionData { allowed_fns: vec![&e, symbol_short!("set")] });
+    });
+}
+
+fn seeded_session_ids(e: &Env, ids: impl IntoIterator<Item = u32>) -> Vec<u32> {
+    let mut session_ids = Vec::new(e);
+    for id in ids {
+        session_ids.push_back(id);
+    }
+    session_ids
+}
+
+#[test]
+fn session_epoch_defaults_to_zero_and_advances_one_per_invalidation() {
+    let e = Env::default();
+    let address = e.register(MockContract, ());
+    let smart_account = Address::generate(&e);
+
+    e.mock_all_auths();
+
+    e.as_contract(&address, || {
+        assert_eq!(current_session_epoch(&e, &smart_account), 0);
+    });
+
+    revoke_all(&e, &address, &smart_account);
+    e.as_contract(&address, || {
+        assert_eq!(current_session_epoch(&e, &smart_account), 1);
+    });
+
+    revoke_all(&e, &address, &smart_account);
+    e.as_contract(&address, || {
+        assert_eq!(current_session_epoch(&e, &smart_account), 2);
+    });
+}
+
+#[test]
+fn revoke_all_sessions_invalidates_every_existing_session() {
+    let e = Env::default();
+    let address = e.register(MockContract, ());
+    let smart_account = Address::generate(&e);
+    let same_word = create_context_rule_with_id(&e, 2);
+    let next_word = create_context_rule_with_id(&e, REVOCATION_BITS_PER_WORD);
+
+    e.mock_all_auths();
+
+    install_session(&e, &address, &smart_account, &same_word);
+    install_session(&e, &address, &smart_account, &next_word);
+
+    e.as_contract(&address, || {
+        assert!(!is_revoked(&e, same_word.id, &smart_account));
+        assert!(!is_revoked(&e, next_word.id, &smart_account));
+    });
+
+    revoke_all(&e, &address, &smart_account);
+
+    e.as_contract(&address, || {
+        assert!(is_revoked(&e, same_word.id, &smart_account));
+        assert!(is_revoked(&e, next_word.id, &smart_account));
+
+        let (would_pass, fn_allowed) =
+            check_policy(&e, same_word.id, &smart_account, &symbol_short!("set"));
+        assert!(!would_pass);
+        assert!(fn_allowed);
+    });
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #7)")]
+fn epoch_invalidated_session_enforcement_fails_immediately() {
+    let e = Env::default();
+    let address = e.register(MockContract, ());
+    let smart_account = Address::generate(&e);
+    let context_rule = create_context_rule(&e);
+    let context = create_contract_context(&e, symbol_short!("set"));
+
+    e.mock_all_auths();
+
+    install_session(&e, &address, &smart_account, &context_rule);
+    revoke_all(&e, &address, &smart_account);
+
+    e.as_contract(&address, || {
+        enforce(&e, &context, &context_rule.signers, &context_rule, &smart_account);
+    });
+}
+
+#[test]
+fn revoke_all_sessions_allows_newly_minted_sessions() {
+    let e = Env::default();
+    let address = e.register(MockContract, ());
+    let smart_account = Address::generate(&e);
+    let stale = create_context_rule_with_id(&e, 1);
+    let fresh = create_context_rule_with_id(&e, 2);
+    let context = create_contract_context(&e, symbol_short!("set"));
+
+    e.mock_all_auths();
+
+    install_session(&e, &address, &smart_account, &stale);
+    revoke_all(&e, &address, &smart_account);
+
+    // A session minted after the epoch bump binds to the new epoch and stays
+    // usable, while the pre-bump session stays revoked.
+    install_session(&e, &address, &smart_account, &fresh);
+
+    e.as_contract(&address, || {
+        assert!(is_revoked(&e, stale.id, &smart_account));
+        assert!(!is_revoked(&e, fresh.id, &smart_account));
+
+        let (would_pass, fn_allowed) =
+            check_policy(&e, fresh.id, &smart_account, &symbol_short!("set"));
+        assert!(would_pass);
+        assert!(fn_allowed);
+
+        enforce(&e, &context, &fresh.signers, &fresh, &smart_account);
+    });
+}
+
+#[test]
+fn revoke_all_sessions_invalidates_sessions_created_between_bumps() {
+    let e = Env::default();
+    let address = e.register(MockContract, ());
+    let smart_account = Address::generate(&e);
+    let intermediate = create_context_rule_with_id(&e, 1);
+
+    e.mock_all_auths();
+
+    install_session(&e, &address, &smart_account, &intermediate);
+
+    revoke_all(&e, &address, &smart_account);
+    revoke_all(&e, &address, &smart_account);
+
+    e.as_contract(&address, || {
+        assert!(is_revoked(&e, intermediate.id, &smart_account));
+    });
+}
+
+#[test]
+fn revoke_all_sessions_emits_single_event() {
+    let e = Env::default();
+    let address = e.register(MockContract, ());
+    let smart_account = Address::generate(&e);
+    let first = create_context_rule_with_id(&e, 1);
+    let second = create_context_rule_with_id(&e, 2);
+
+    e.mock_all_auths();
+
+    install_session(&e, &address, &smart_account, &first);
+    install_session(&e, &address, &smart_account, &second);
+
+    let events_before = e.events().all().events().len();
+    revoke_all(&e, &address, &smart_account);
+    assert_eq!(e.events().all().events().len(), events_before + 1);
+}
+
+#[test]
+fn revoke_all_sessions_requires_smart_account_auth() {
+    let e = Env::default();
+    let address = e.register(SessionPolicy, ());
+    let smart_account = Address::generate(&e);
+    let context_rule = create_context_rule(&e);
+    let client = SessionPolicyClient::new(&e, &address);
+
+    e.mock_all_auths();
+    install_session(&e, &address, &smart_account, &context_rule);
+
+    e.set_auths(&[]);
+    assert!(client.try_revoke_all_sessions(&smart_account).is_err());
+    e.as_contract(&address, || {
+        assert_eq!(current_session_epoch(&e, &smart_account), 0);
+        assert!(!is_revoked(&e, context_rule.id, &smart_account));
+    });
+}
+
+#[test]
+fn revoke_sessions_batch_revokes_distinct_sessions_atomically() {
+    let e = Env::default();
+    let address = e.register(MockContract, ());
+    let smart_account = Address::generate(&e);
+    let first = create_context_rule_with_id(&e, 1);
+    let second = create_context_rule_with_id(&e, 2);
+    let third = create_context_rule_with_id(&e, REVOCATION_BITS_PER_WORD);
+
+    e.mock_all_auths();
+
+    install_session(&e, &address, &smart_account, &first);
+    install_session(&e, &address, &smart_account, &second);
+    install_session(&e, &address, &smart_account, &third);
+
+    let events_before = e.events().all().events().len();
+    revoke_batch(&e, &address, &smart_account, vec![&e, first.id, third.id]);
+    assert_eq!(e.events().all().events().len(), events_before + 1);
+
+    e.as_contract(&address, || {
+        assert!(is_revoked(&e, first.id, &smart_account));
+        assert!(is_revoked(&e, third.id, &smart_account));
+        assert!(!is_revoked(&e, second.id, &smart_account));
+    });
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #1)")]
+fn revoke_sessions_batch_rejects_unknown_session_without_side_effects() {
+    let e = Env::default();
+    let address = e.register(MockContract, ());
+    let smart_account = Address::generate(&e);
+    let known = create_context_rule_with_id(&e, 1);
+
+    e.mock_all_auths();
+
+    install_session(&e, &address, &smart_account, &known);
+
+    revoke_batch(&e, &address, &smart_account, vec![&e, known.id, 999]);
+
+    // The whole batch reverts: the valid session ID must not stay revoked.
+    e.as_contract(&address, || {
+        assert!(!is_revoked(&e, known.id, &smart_account));
+    });
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #8)")]
+fn revoke_sessions_batch_rejects_duplicate_session_ids() {
+    let e = Env::default();
+    let address = e.register(MockContract, ());
+    let smart_account = Address::generate(&e);
+    let context_rule = create_context_rule(&e);
+
+    e.mock_all_auths();
+
+    install_session(&e, &address, &smart_account, &context_rule);
+
+    revoke_batch(&e, &address, &smart_account, vec![&e, context_rule.id, context_rule.id]);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #9)")]
+fn revoke_sessions_batch_rejects_empty_batch() {
+    let e = Env::default();
+    let address = e.register(MockContract, ());
+    let smart_account = Address::generate(&e);
+
+    e.mock_all_auths();
+
+    revoke_batch(&e, &address, &smart_account, Vec::new(&e));
+}
+
+#[test]
+fn revoke_sessions_batch_accepts_batch_at_the_size_cap() {
+    let e = Env::default();
+    let address = e.register(MockContract, ());
+    let smart_account = Address::generate(&e);
+
+    e.mock_all_auths();
+
+    // Seed `MAX_BATCH_REVOCATIONS` installed sessions directly so the batch
+    // boundary is exercised without one auth frame per session.
+    for session_id in 1..=MAX_BATCH_REVOCATIONS {
+        seed_session_storage(&e, &address, &smart_account, session_id);
+    }
+
+    let session_ids = seeded_session_ids(&e, 1..=MAX_BATCH_REVOCATIONS);
+    revoke_batch(&e, &address, &smart_account, session_ids);
+
+    e.as_contract(&address, || {
+        for session_id in 1..=MAX_BATCH_REVOCATIONS {
+            assert!(is_revoked(&e, session_id, &smart_account));
+        }
+    });
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #9)")]
+fn revoke_sessions_batch_rejects_oversized_batch_without_side_effects() {
+    let e = Env::default();
+    let address = e.register(MockContract, ());
+    let smart_account = Address::generate(&e);
+
+    e.mock_all_auths();
+
+    for session_id in 1..=(MAX_BATCH_REVOCATIONS + 1) {
+        seed_session_storage(&e, &address, &smart_account, session_id);
+    }
+
+    let session_ids = seeded_session_ids(&e, 1..=(MAX_BATCH_REVOCATIONS + 1));
+    revoke_batch(&e, &address, &smart_account, session_ids);
+
+    // The oversized batch must not revoke anything before rejecting.
+    e.as_contract(&address, || {
+        assert!(!is_revoked(&e, 1, &smart_account));
+    });
+}
+
+#[test]
+fn revoke_sessions_batch_requires_smart_account_auth() {
+    let e = Env::default();
+    let address = e.register(SessionPolicy, ());
+    let smart_account = Address::generate(&e);
+    let context_rule = create_context_rule(&e);
+    let client = SessionPolicyClient::new(&e, &address);
+
+    e.mock_all_auths();
+    install_session(&e, &address, &smart_account, &context_rule);
+
+    e.set_auths(&[]);
+    let session_ids = vec![&e, context_rule.id];
+    assert!(client.try_revoke_sessions_batch(&session_ids, &smart_account).is_err());
+    e.as_contract(&address, || {
+        assert!(!is_revoked(&e, context_rule.id, &smart_account));
+    });
+}
+
+#[test]
+fn mixed_bitmap_and_epoch_revocations_are_both_reported_revoked() {
+    let e = Env::default();
+    let address = e.register(MockContract, ());
+    let smart_account = Address::generate(&e);
+    let bitmap_revoked = create_context_rule_with_id(&e, 1);
+    let epoch_revoked = create_context_rule_with_id(&e, 2);
+    let still_valid = create_context_rule_with_id(&e, 3);
+    let context = create_contract_context(&e, symbol_short!("set"));
+
+    e.mock_all_auths();
+
+    install_session(&e, &address, &smart_account, &bitmap_revoked);
+    install_session(&e, &address, &smart_account, &epoch_revoked);
+    install_session(&e, &address, &smart_account, &still_valid);
+
+    revoke_id(&e, &address, &smart_account, bitmap_revoked.id);
+    revoke_all(&e, &address, &smart_account);
+
+    // `still_valid` was minted after the epoch bump, so only the bitmap- and
+    // epoch-revoked sessions report revoked while it keeps working.
+    install_session(&e, &address, &smart_account, &still_valid);
+
+    e.as_contract(&address, || {
+        assert!(is_revoked(&e, bitmap_revoked.id, &smart_account));
+        assert!(is_revoked(&e, epoch_revoked.id, &smart_account));
+        assert!(!is_revoked(&e, still_valid.id, &smart_account));
+
+        enforce(&e, &context, &still_valid.signers, &still_valid, &smart_account);
+    });
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #10)")]
+fn revoke_all_sessions_rejects_epoch_counter_overflow() {
+    let e = Env::default();
+    let address = e.register(MockContract, ());
+    let smart_account = Address::generate(&e);
+
+    e.mock_all_auths();
+
+    // An exhausted epoch counter cannot be advanced any further.
+    e.as_contract(&address, || {
+        e.storage()
+            .persistent()
+            .set(&SessionStorageKey::SessionEpoch(smart_account.clone()), &u32::MAX);
+    });
+
+    revoke_all(&e, &address, &smart_account);
+}
+
+#[test]
+fn uninstall_removes_the_session_epoch_binding_entry() {
+    let e = Env::default();
+    let address = e.register(MockContract, ());
+    let smart_account = Address::generate(&e);
+    let context_rule = create_context_rule(&e);
+
+    e.mock_all_auths();
+
+    install_session(&e, &address, &smart_account, &context_rule);
+
+    e.as_contract(&address, || {
+        let binding_key =
+            SessionStorageKey::SessionCreationEpoch(smart_account.clone(), context_rule.id);
+        assert!(e.storage().persistent().has(&binding_key));
+    });
+
+    e.as_contract(&address, || {
+        uninstall(&e, &context_rule, &smart_account);
+    });
+
+    e.as_contract(&address, || {
+        let binding_key =
+            SessionStorageKey::SessionCreationEpoch(smart_account.clone(), context_rule.id);
+        assert!(!e.storage().persistent().has(&binding_key));
+    });
+}
+
+// ################## STORAGE TTL / EXPIRY THRESHOLD TESTS (#186, #187)
+// ##################
 
 /// SESSION_EXTEND_AMOUNT = 30 * 17280 = 518400 ledgers
 /// SESSION_TTL_THRESHOLD = SESSION_EXTEND_AMOUNT - 17280 = 501120 ledgers
@@ -766,15 +1175,14 @@ fn test_gas_calibration_and_resource_bounds_v22() {
     e.mock_all_auths();
 
     e.as_contract(&address, || {
-        let params = SessionAccountParams {
-            allowed_fns: vec![&e, symbol_short!("transfer")],
-        };
+        let params = SessionAccountParams { allowed_fns: vec![&e, symbol_short!("transfer")] };
         install(&e, &params, &context_rule, &smart_account);
     });
 
     let context = create_contract_context(&e, symbol_short!("transfer"));
 
-    // Reset budget before benchmarking session policy enforce under Host v22 parameters
+    // Reset budget before benchmarking session policy enforce under Host v22
+    // parameters
     e.cost_estimate().budget().reset_default();
 
     e.as_contract(&address, || {
