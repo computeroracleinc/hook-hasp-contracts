@@ -7,6 +7,9 @@ It satisfies the operational recovery requirements identified in [THREAT_MODEL.m
 > [!TIP]
 > For a complete contract-by-contract storage tier map, automatic TTL extension thresholds, annual XLM rent estimates, and proactive keepalive/compaction workflows (`scripts/keepalive_singletons.sh`, `reclaim_storage`, `prune_expired_sessions`), see [STORAGE_AND_TTL_GUIDE.md](STORAGE_AND_TTL_GUIDE.md).
 
+> [!NOTE]
+> For the user-facing Account Settings **Storage Health Summary Pill**, 1-click batch TTL renewal (`ExtendFootprintTtl`), and guided 2-step archived restoration modal UX built on this runbook, see [`STORAGE_TTL_HEALTH_UX.md`](STORAGE_TTL_HEALTH_UX.md).
+
 ---
 
 ## 1. Overview & Architecture

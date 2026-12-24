@@ -195,6 +195,8 @@ Planning, spec, and process docs live in [`docs/`](docs/):
 - [`docs/ISSUE_TRIAGE_GUIDE.md`](docs/ISSUE_TRIAGE_GUIDE.md) — How we got every open issue here ready for outside contributors; apply the same process in the other Latch repos
 - [`docs/BUILD.md`](docs/BUILD.md) — Deployment records for contracts currently live on a network
 - [`docs/EVENT_INDEXING_SCHEMA.json`](docs/EVENT_INDEXING_SCHEMA.json) — Machine-readable catalog of every contract event (topic/data layouts, feed categories, explorer link templates) consumed by the account-history Event Indexer API and the frontend Activity Feed
+- [`docs/ARCHIVE_RESTORATION.md`](docs/ARCHIVE_RESTORATION.md) — Operational runbook for diagnosing and restoring archived Soroban contract state
+- [`docs/STORAGE_TTL_HEALTH_UX.md`](docs/STORAGE_TTL_HEALTH_UX.md) — Storage Health Summary Pill, 1-click TTL renewal, and 2-step archival restoration UX specification
 
 ## Contributing
 

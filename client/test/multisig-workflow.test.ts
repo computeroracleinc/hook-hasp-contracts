@@ -90,4 +90,17 @@ describe("Multi-sig approval workflow across disconnected clients", () => {
     assert.equal(alreadyRevokedErr.code, 8);
     assert.match(alreadyRevokedErr.message, /already been revoked/i);
   });
+
+  it("translates archived Soroban storage errors into calm restoration guidance", () => {
+    const parsed = parseSorobanRpcError(
+      "HostError: Error(Storage, MissingValue)"
+    );
+    assert.equal(parsed.isArchivedStorage, true);
+    assert.equal(parsed.recoveryAction, "restore_archived_entry");
+    assert.match(
+      parsed.message,
+      /Archived contracts remain permanently safe on Stellar and can be restored anytime for a small fee\./
+    );
+    assert.doesNotMatch(parsed.message, /deleting|deleted/i);
+  });
 });
