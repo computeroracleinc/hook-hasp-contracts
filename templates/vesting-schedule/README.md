@@ -7,6 +7,7 @@ A "personal contract" template that implements linear and cliff-based token vest
 - **Personal Contract Model**: Deployed per schedule, owned by the beneficiary's smart account.
 - **Single-Token**: Fixed SEP-41 token at construction.
 - **Flexible Timing**: Start ledger, optional cliff ledger, and completion ledger.
+- **Optional Revocation**: Grantors can recover only unvested tokens from revocable schedules.
 - **Exact Math**: Wide integer arithmetic prevents overflow and eliminates residual dust.
 - **Owner Auth**: Only the configured owner smart account can claim vested tokens.
 
