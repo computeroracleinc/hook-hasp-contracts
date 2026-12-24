@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Latch — Air-Gapped QR Transaction Signing</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #141a26;
+      --surface-2: #1c2434;
+      --border: #2a3447;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --success: #10b981;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    [data-theme="light"] {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-2: #f1f5f9;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 24px 16px;
+    }
+    .container { max-width: 720px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+    h1 { font-size: 1.25rem; margin: 0; }
+    .subtitle { font-size: 0.85rem; color: var(--muted); }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.875rem;
+      font-weight: 500;
+    }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* Expiration Banner */
+    .expiry-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 16px;
+      font-size: 0.9rem;
+    }
+    .expiry-bar.warn { border-color: var(--warn); color: var(--warn); }
+    .expiry-bar.expired { border-color: var(--danger); color: var(--danger); }
+    .badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: var(--surface-2);
+    }
+
+    /* Stepper */
+    .stepper {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+    .step-pill {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .step-pill.active {
+      border-color: var(--accent);
+      color: var(--text);
+      font-weight: 600;
+    }
+    .step-pill.done { border-color: var(--success); color: var(--success); }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .hidden { display: none !important; }
+
+    /* Step 1: High-contrast white quiet-zone ALWAYS */
+    .qr-quiet-zone {
+      background: #ffffff !important;
+      color: #000000 !important;
+      padding: 24px;
+      border-radius: 12px;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 16px auto;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+    }
+    .qr-wrap { display: flex; justify-content: center; }
+    .qr-meta {
+      margin-top: 10px;
+      font-size: 0.75rem;
+      font-family: monospace;
+      color: #1e293b;
+    }
+    .progress-track {
+      width: 100%;
+      height: 6px;
+      background: var(--surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+      transition: width 0.2s ease;
+    }
+
+    /* Step 2: Viewfinder */
+    .viewfinder {
+      position: relative;
+      width: 260px;
+      height: 260px;
+      margin: 16px auto;
+      background: #05070c;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #94a3b8;
+      font-size: 0.85rem;
+      text-align: center;
+      padding: 16px;
+    }
+    .corner {
+      position: absolute;
+      width: 26px;
+      height: 26px;
+      border: 3px solid var(--accent);
+    }
+    .tl { top: 12px; left: 12px; border-right: 0; border-bottom: 0; }
+    .tr { top: 12px; right: 12px; border-left: 0; border-bottom: 0; }
+    .bl { bottom: 12px; left: 12px; border-right: 0; border-top: 0; }
+    .br { bottom: 12px; right: 12px; border-left: 0; border-top: 0; }
+
+    .tabs { display: flex; gap: 8px; margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    textarea, input[type="file"] {
+      width: 100%;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-family: monospace;
+      font-size: 0.8rem;
+    }
+
+    /* Step 3: Verification */
+    .alert {
+      border-radius: 10px;
+      padding: 14px;
+      border: 1px solid;
+      margin-bottom: 14px;
+    }
+    .alert.success { background: rgba(16, 185, 129, 0.1); border-color: var(--success); }
+    .alert.error { background: rgba(239, 68, 68, 0.1); border-color: var(--danger); }
+    .kv {
+      display: grid;
+      grid-template-columns: 140px 1fr;
+      gap: 6px 12px;
+      font-size: 0.85rem;
+      margin-top: 10px;
+    }
+    .kv .k { color: var(--muted); }
+    .kv .v { font-family: monospace; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Air-Gapped QR Signing</h1>
+        <div class="subtitle">Latch Smart Account • Offline Hardware Ceremony</div>
+      </div>
+      <div class="row">
+        <button id="themeToggle" class="btn" type="button">Toggle Light/Dark</button>
+        <button id="resetCeremony" class="btn" type="button">Reset</button>
+      </div>
+    </header>
+
+    <div id="expiryBar" class="expiry-bar">
+      <span>Signature Window: <strong id="expiryCountdown">Valid for 14m 30s</strong></span>
+      <span class="badge" id="networkBadge">Stellar Testnet</span>
+    </div>
+
+    <div class="stepper">
+      <div class="step-pill active" data-step="1">1. Export Payload</div>
+      <div class="step-pill" data-step="2">2. Scan Signed QR</div>
+      <div class="step-pill" data-step="3">3. Verify Receipt</div>
+    </div>
+
+    <!-- STEP 1 -->
+    <section id="step1" class="card">
+      <div class="row" style="justify-content: space-between;">
+        <strong>Export Transaction Payload</strong>
+        <div class="row">
+          <button id="modeSingle" class="btn" type="button">Single QR</button>
+          <button id="modeMulti" class="btn active" type="button">Multi-Part</button>
+          <button id="densityStandard" class="btn active" type="button">Standard</button>
+          <button id="densityDense" class="btn" type="button">Dense</button>
+        </div>
+      </div>
+
+      <div class="qr-wrap">
+        <div class="qr-quiet-zone" aria-label="High-contrast QR code container">
+          <canvas id="qrCanvas" width="220" height="220"></canvas>
+          <div class="qr-meta" id="qrFrameLabel">Frame 1 of 3 • Standard</div>
+        </div>
+      </div>
+
+      <div class="progress-track">
+        <div id="exportProgress" class="progress-fill" style="width: 33%;"></div>
+      </div>
+
+      <div class="row" style="justify-content: space-between; margin-top: 16px;">
+        <span class="subtitle">Always rendered on a #FFFFFF quiet zone for camera reliability.</span>
+        <button id="toStep2" class="btn primary" type="button">Proceed to Scan →</button>
+      </div>
+    </section>
+
+    <!-- STEP 2 -->
+    <section id="step2" class="card hidden">
+      <div class="tabs">
+        <button class="btn active" data-tab="camera" type="button">Camera Scan</button>
+        <button class="btn" data-tab="file" type="button">Upload .json File</button>
+        <button class="btn" data-tab="hex" type="button">Paste Signature Hex</button>
+      </div>
+
+      <div id="tab-camera">
+        <div class="viewfinder">
+          <div class="corner tl"></div><div class="corner tr"></div>
+          <div class="corner bl"></div><div class="corner br"></div>
+          <div id="cameraStatus">
+            <div>Align signed QR within frame</div>
+            <div style="margin-top: 8px; font-weight: 600;" id="scanProgressText">Scanned 0 of 3 frames</div>
+          </div>
+        </div>
+        <div class="row" style="justify-content: center;">
+          <button id="simScanFrame" class="btn primary" type="button">Simulate Frame Scan</button>
+          <button id="toggleTorch" class="btn" type="button">Torch: Off</button>
+          <button id="switchCamera" class="btn" type="button">Switch Camera</button>
+          <button id="simCamDenied" class="btn" type="button">Simulate Camera Denied</button>
+        </div>
+      </div>
+
+      <div id="tab-file" class="hidden">
+        <p class="subtitle">Upload signed ceremony receipt (<code>.json</code>):</p>
+        <input id="jsonFileInput" type="file" accept=".json,application/json" />
+      </div>
+
+      <div id="tab-hex" class="hidden">
+        <p class="subtitle">Paste 64-byte Ed25519 or P-256 signature hex (128 hex chars):</p>
+        <textarea id="hexInput" rows="3" placeholder="0x... or 128 hex characters"></textarea>
+        <div class="row" style="margin-top: 10px; justify-content: flex-end;">
+          <button id="submitHex" class="btn primary" type="button">Verify Signature Hex</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 3 -->
+    <section id="step3" class="card hidden">
+      <div id="verifyResult"></div>
+      <div class="row" style="justify-content: space-between; margin-top: 16px;">
+        <div class="row">
+          <button id="testValid" class="btn" type="button">Test Valid (Ed25519)</button>
+          <button id="testWrongKey" class="btn" type="button">Test Wrong Key</button>
+          <button id="testWrongNet" class="btn" type="button">Test Wrong Network</button>
+        </div>
+        <button id="backToStep2" class="btn" type="button">← Re-scan</button>
+      </div>
+    </section>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
