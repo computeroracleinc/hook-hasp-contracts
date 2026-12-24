@@ -4,6 +4,8 @@
 
 ## Overview
 
+> **New here?** Follow the **[10-Minute Developer Quickstart](docs/QUICKSTART.md)** to go from a clean machine to a live Testnet smart account.
+
 Soroban smart contracts for the **hook-hasp** auth layer. Provides deterministic smart account creation with support for Ed25519, raw P-256, raw secp256k1, and WebAuthn signers.
 
 Hook-hasp accounts are Soroban smart accounts — programmable wallets that replace private-key-only authorization with flexible multi-signer, multi-policy authorization. Users can sign transactions with Ed25519 keys, raw P-256 keys, raw secp256k1 keys, passkeys, or any supported combination. Wallet-specific signing flows require separate client integration.
