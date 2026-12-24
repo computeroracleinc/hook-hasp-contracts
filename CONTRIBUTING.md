@@ -118,7 +118,9 @@ the specific crate you're working on before running them.
 
 New features need tests. If you're not sure whether something needs a unit
 test or an integration test, ask in the PR — we'd rather help early than
-close it late.
+close it late. See [docs/TESTING_GUIDE.md](docs/TESTING_GUIDE.md) for how to
+run, author, and debug unit tests, `proptest` fuzzing, coverage-guided fuzzing,
+`cargo-mutants` mutation testing, benchmarks, and TypeScript/shell self-tests.
 
 ## Use of AI Tools & Code Conventions
 

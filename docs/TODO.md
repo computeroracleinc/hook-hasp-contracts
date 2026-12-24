@@ -95,9 +95,8 @@ not yet drafted or filed.
 
 ## Governance docs
 
-- [ ] Revisit `SECURITY.md`'s "Status" section once an audit happens.
-- [ ] Revisit the bug-bounty question — deferred in favor of a plain email
-      contact for now; reconsider closer to mainnet launch.
+- [ ] Revisit `SECURITY.md`'s "Status" section once an audit happens (post-audit template is in place).
+- [x] Revisit the bug-bounty question — `SECURITY.md` updated with SLAs, scope, and severity rubric, and `docs/BUG_BOUNTY_SPEC.md` drafted for Mainnet activation.
 - [x] **`CODEOWNERS` and repository governance automation (#304).** Added
       `.github/CODEOWNERS` mapping contract, verifier, policy, template,
       SDK/client, CI/script, and documentation paths to domain maintainer
