@@ -16,7 +16,7 @@
     "multi_token_spending_limit_policy.wasm": 24576,
     "recipient_allowlist_policy.wasm": 16384,
     "fee_forwarder.wasm": 20480,
-    "timelock_vault.wasm": 12288,
+    "timelock_vault.wasm": 16384,
     "vesting_schedule.wasm": 20480
   }
 }
