@@ -1,0 +1,104 @@
+name: Treasury health check
+
+on:
+  pull_request:
+    paths:
+      - "scripts/fee_forwarder_treasury_alert.sh"
+      - "scripts/test_fee_forwarder_treasury_alert.sh"
+      - "fee-forwarder/**"
+      - ".github/workflows/treasury-health-check.yml"
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      network:
+        description: "Stellar network (testnet, mainnet, futurenet)"
+        required: false
+        default: "testnet"
+        type: choice
+        options:
+          - testnet
+          - mainnet
+          - futurenet
+      dry_run:
+        description: "Run in dry-run mode without live balance check or alerts"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Validate script syntax and run self-tests
+        run: |
+          bash -n scripts/fee_forwarder_treasury_alert.sh
+          bash scripts/test_fee_forwarder_treasury_alert.sh
+
+  treasury-check:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Run fee-forwarder treasury health check
+        env:
+          TREASURY_ADDRESS: ${{ vars.FEE_FORWARDER_TREASURY_ADDRESS || secrets.FEE_FORWARDER_TREASURY_ADDRESS }}
+          THRESHOLD_STROOPS: ${{ vars.FEE_FORWARDER_THRESHOLD_STROOPS || '50000000' }}
+          NETWORK: ${{ inputs.network || vars.FEE_FORWARDER_NETWORK || 'testnet' }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+          PAGERDUTY_KEY: ${{ secrets.PAGERDUTY_KEY }}
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+        run: |
+          if [[ -z "$TREASURY_ADDRESS" ]]; then
+            echo "FEE_FORWARDER_TREASURY_ADDRESS is not configured; skipping live check."
+            exit 0
+          fi
+
+          ARGS=(
+            --network "$NETWORK"
+            --treasury "$TREASURY_ADDRESS"
+            --threshold "$THRESHOLD_STROOPS"
+          )
+
+          if [[ "$DRY_RUN" == "true" ]]; then
+            ARGS+=(--dry-run)
+          fi
+
+          set +e
+          bash scripts/fee_forwarder_treasury_alert.sh "${ARGS[@]}"
+          EXIT_CODE=$?
+          set -e
+
+          if [[ "$EXIT_CODE" -ne 0 && -n "$ALERT_WEBHOOK_URL" && "$DRY_RUN" != "true" ]]; then
+            PAYLOAD="$(jq -n \
+              --arg token "XLM" \
+              --arg network "$NETWORK" \
+              --arg treasury "$TREASURY_ADDRESS" \
+              --arg threshold "$THRESHOLD_STROOPS" \
+              --arg status "critical" \
+              --argjson exit_code "$EXIT_CODE" \
+              '{
+                text: ("Fee-forwarder treasury alert on " + $network + " for " + $treasury + " (threshold: " + $threshold + " stroops, exit: " + ($exit_code | tostring) + ")"),
+                token: $token,
+                network: $network,
+                treasury: $treasury,
+                threshold_stroops: $threshold,
+                status: $status,
+                exit_code: $exit_code
+              }')"
+            curl --silent --show-error --max-time 10 \
+              -H "Content-Type: application/json" \
+              -d "$PAYLOAD" \
+              "$ALERT_WEBHOOK_URL" >/dev/null || echo "WARNING: Failed to deliver alert to ALERT_WEBHOOK_URL" >&2
+          fi
+
+          exit "$EXIT_CODE"

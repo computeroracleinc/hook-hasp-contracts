@@ -10,7 +10,7 @@ Soroban smart contracts for the **hook-hasp** auth layer. Provides deterministic
 
 Hook-hasp accounts are Soroban smart accounts — programmable wallets that replace private-key-only authorization with flexible multi-signer, multi-policy authorization. Users can sign transactions with Ed25519 keys, raw P-256 keys, raw secp256k1 keys, passkeys, or any supported combination. Wallet-specific signing flows require separate client integration.
 
-The system is built on the [OpenZeppelin Stellar Contracts](https://github.com/OpenZeppelin/stellar-contracts) smart account framework.
+The system is built on the [OpenZeppelin Stellar Contracts](https://github.com/OpenZeppelin/stellar-contracts) smart account framework. For a visual deep-dive into all components, runtime `__check_auth` flows, and design decisions, see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Repository Split & Architecture
 
