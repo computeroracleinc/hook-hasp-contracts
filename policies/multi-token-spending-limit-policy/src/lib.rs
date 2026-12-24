@@ -59,8 +59,8 @@
 
 use soroban_sdk::{
     auth::{Context, ContractContext},
-    contract, contracterror, contractimpl, contracttype, panic_with_error, symbol_short, Address,
-    Env, TryFromVal, Vec,
+    contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error,
+    symbol_short, Address, Env, TryFromVal, Vec,
 };
 use stellar_accounts::{
     policies::Policy,
@@ -187,6 +187,49 @@ pub struct PolicyData {
 #[contracttype]
 pub enum DataKey {
     AccountContext(Address, u32),
+}
+
+// ################## EVENTS ##################
+
+/// Event emitted when a multi-token spending limit policy is installed for
+/// a smart account's context rule. Mirrors the install events the sibling
+/// policy contracts publish, so account-history indexers (see
+/// `docs/EVENT_INDEXING_SCHEMA.json`) see every policy change uniformly.
+#[contractevent]
+#[derive(Clone, Debug)]
+pub struct MultiTokenLimitInstalled {
+    #[topic]
+    pub smart_account: Address,
+    pub context_rule_id: u32,
+    pub spending_limit_usd: i128,
+    pub period_ledgers: u32,
+}
+
+/// Event emitted when a transfer passes a multi-token spending limit policy.
+/// Published only after the transfer is recorded against the rolling window,
+/// so an event on-chain always corresponds to spend that was actually
+/// accounted for. A transfer that trips the limit reverts, and Soroban rolls
+/// the whole transaction's events back with it — limit trips are therefore
+/// surfaced by failed-transaction inspection, never by an event.
+#[contractevent]
+#[derive(Clone)]
+pub struct MultiTokenLimitEnforced {
+    #[topic]
+    pub smart_account: Address,
+    pub context_rule_id: u32,
+    pub token: Address,
+    pub amount_usd: i128,
+    pub total_spent_usd: i128,
+}
+
+/// Event emitted when a multi-token spending limit policy is uninstalled
+/// from a smart account's context rule.
+#[contractevent]
+#[derive(Clone, Debug)]
+pub struct MultiTokenLimitUninstalled {
+    #[topic]
+    pub smart_account: Address,
+    pub context_rule_id: u32,
 }
 
 // ################## CONSTANTS ##################
@@ -377,6 +420,12 @@ impl Policy for MultiTokenSpendingLimitPolicy {
     ///   can't be used to build a base-10 divisor.
     /// * [`Error::InvalidTokenResponse`] - When an allowed token's `decimals()`
     ///   reverts or can't be used to build a base-10 divisor.
+    ///
+    /// # Events
+    ///
+    /// * topics - `["multi_token_limit_installed", smart_account: Address]`
+    /// * data - `[context_rule_id: u32, spending_limit_usd: i128,
+    ///   period_ledgers: u32]`
     fn install(
         e: &Env,
         install_params: Self::AccountParams,
@@ -432,16 +481,27 @@ impl Policy for MultiTokenSpendingLimitPolicy {
     ///
     /// * [`Error::NotInstalled`] - When the policy is not installed for the
     ///   given smart account and context rule.
+    ///
+    /// # Events
+    ///
+    /// * topics - `["multi_token_limit_uninstalled", smart_account: Address]`
+    /// * data - `[context_rule_id: u32]`
     fn uninstall(e: &Env, context_rule: ContextRule, smart_account: Address) {
         smart_account.require_auth();
 
-        let key = DataKey::AccountContext(smart_account, context_rule.id);
+        let key = DataKey::AccountContext(smart_account.clone(), context_rule.id);
 
         if !e.storage().persistent().has(&key) {
             panic_with_error!(e, Error::NotInstalled)
         }
 
         e.storage().persistent().remove(&key);
+
+        MultiTokenLimitUninstalled {
+            smart_account: smart_account.clone(),
+            context_rule_id: context_rule.id,
+        }
+        .publish(e);
     }
 
     /// Enforces the rolling USD spending limit across the allowed tokens.
@@ -467,6 +527,17 @@ impl Policy for MultiTokenSpendingLimitPolicy {
     /// * [`Error::HistoryCapacityExceeded`] - When the spending history has
     ///   reached `MAX_HISTORY_ENTRIES`.
     /// * refer to [`get_policy_data`] errors.
+    ///
+    /// # Events
+    ///
+    /// * topics - `["multi_token_limit_enforced", smart_account: Address]`
+    /// * data - `[context_rule_id: u32, token: Address, amount_usd: i128,
+    ///   total_spent_usd: i128]`
+    ///
+    /// A transfer that would exceed the limit reverts before any event is
+    /// published, and Soroban discards a reverting transaction's events —
+    /// limit trips are observable only as failed transactions, never as
+    /// events.
     fn enforce(
         e: &Env,
         context: Context,
@@ -507,6 +578,10 @@ impl Policy for MultiTokenSpendingLimitPolicy {
             .token_divisors
             .get(token_idx)
             .unwrap_or_else(|| panic_with_error!(e, Error::TokenNotAllowed));
+
+        // Kept for the enforcement event's token field; `fetch_price` below
+        // takes ownership of `target`.
+        let token = target.clone();
 
         // Fails closed: `fetch_price` panics if the oracle call reverts,
         // and turns a `None` response (no price for this asset) into
@@ -576,7 +651,7 @@ impl Policy for MultiTokenSpendingLimitPolicy {
             .checked_add(amount_usd)
             .unwrap_or_else(|| panic_with_error!(e, Error::SpendingTotalOverflow));
 
-        let key = DataKey::AccountContext(smart_account, context_rule.id);
+        let key = DataKey::AccountContext(smart_account.clone(), context_rule.id);
         e.storage().persistent().set(&key, &data);
         e.storage().persistent().extend_ttl(&key, POLICY_TTL_THRESHOLD, POLICY_EXTEND_AMOUNT);
     }

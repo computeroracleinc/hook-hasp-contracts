@@ -363,6 +363,29 @@ pub struct OracleQuoteExpiryUpdated {
 
 // ── Contract ─────────────────────────────────────────────────────────────────
 
+/// Event emitted when a sponsored (gasless) call has been executed through
+/// `forward`, published only after both the fee collection and the target
+/// invocation succeeded — a reverting forward rolls back this event along
+/// with everything else in the transaction.
+///
+/// The upstream `stellar-fee-abstraction` helpers already publish the
+/// generic `FeeCollected`/`ForwardExecuted` events for the same
+/// transaction; this contract-level event exists so account-history indexers
+/// (see `docs/EVENT_INDEXING_SCHEMA.json`) can surface a relayer-sponsored
+/// call as its own, domain-named activity-feed row keyed on the sponsored
+/// user rather than decoding the generic pair.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SponsoredCallExecuted {
+    #[topic]
+    pub user: Address,
+    #[topic]
+    pub target_contract: Address,
+    pub fee_token: Address,
+    pub fee_amount: i128,
+    pub target_fn: Symbol,
+}
+
 #[contract]
 pub struct FeeForwarder;
 

@@ -47,7 +47,10 @@ latch-contracts/
 │   ├── threshold-policy/            # ✅ Simple (unweighted) threshold policy
 │   ├── weighted-threshold-policy/   # ✅ Weighted threshold policy
 │   ├── session-policy/              # ✅ Method-allowlist (session key) policy
-│   └── spending-limit-policy/       # ✅ Spending-limit policy
+│   ├── spending-limit-policy/       # ✅ Spending-limit policy
+│   ├── multi-token-spending-limit-policy/ # ✅ Oracle-denominated USD spending-limit policy
+│   ├── parameter-scoped-policy/     # ✅ Parameter-condition policy
+│   └── recipient-allowlist-policy/  # ✅ Recipient allowlist policy
 ├── demo/                        # Demo/reference code — not shipped, not deployed for real use
 │   └── modified-ed25519-verifier/   # Wallet-signing-popup wrapping pattern, kept for reference
 ├── fee-forwarder/                # ✅ Permissioned fee forwarder for gasless (sponsored) transactions
@@ -109,13 +112,25 @@ Restricts a context rule's signers to an allow-listed set of contract function n
 
 ### Spending Limit Policy — `policies/spending-limit-policy/` ✅
 
-Thin wrapper around OZ's `stellar-accounts` spending-limit policy. Enforces a rolling spend cap per context rule.
+Thin wrapper around OZ's `stellar-accounts` spending-limit policy. Enforces a rolling spend cap per context rule and publishes the upstream `spending_limit_installed`/`_changed`/`_enforced`/`_uninstalled` events.
+
+### Multi-Token Spending Limit Policy — `policies/multi-token-spending-limit-policy/` ✅
+
+Own logic: caps spend across several token contracts in oracle-denominated whole USD within a rolling ledger window (SEP-40 oracle, per-token decimal normalization, fails closed on stale/invalid prices). Publishes `multi_token_limit_installed`/`_enforced`/`_uninstalled` events; a tripped limit reverts the transaction, so trips surface only as failed transactions, never events (see `docs/EVENT_INDEXING_SCHEMA.json`).
+
+### Parameter-Scoped Policy — `policies/parameter-scoped-policy/` ✅
+
+Own logic: gates a context rule's calls on per-function argument conditions (`arg_index`, operator, expected value). Publishes `conditions_installed`/`_enforced`/`_uninstalled` events.
+
+### Recipient Allowlist Policy — `policies/recipient-allowlist-policy/` ✅
+
+Own logic: restricts a context rule's `transfer` calls to an allow-listed set of recipient addresses. Publishes `recipient_installed`/`_enforced`/`_uninstalled` events.
 
 > **Additional Modular Policies & Composition Recipes:** Hook-hasp also ships `multi-token-spending-limit-policy`, `parameter-scoped-policy`, `recipient-allowlist-policy`, `rate-limit-policy`, and `composite-policy` (9 policy crates total). See [`docs/POLICY_RECIPES.md`](docs/POLICY_RECIPES.md) for 8 end-to-end institutional DeFi, treasury, payroll, and session-key recipes with exact `ScVal` encodings and Soroban resource estimates.
 
 ### Fee Forwarder — `fee-forwarder/` ✅
 
-Singleton, permissioned contract that lets `latch-relayer` sponsor gasless transactions for hook-hasp accounts holding no XLM. Thin wrapper around OZ's `stellar-fee-abstraction` helpers, following OZ's `examples/fee-forwarder-permissioned` reference. An account signs one authorization tree covering `forward()`, with sub-invocations for the fee-token `approve` and the actual target call; the relayer (gated to the `executor` role) fills in the real `fee_amount` (`<=` the user's signed cap) and submits, paying the network's XLM fee itself. The contract collects the fee and forwards the target call atomically — either both succeed or the whole transaction reverts. `enable_fee_token`/`disable_fee_token`/`sweep_tokens` are manager-gated. Off-chain quoting, holding the executor credential, and submitting `forward()` transactions are out of scope here — tracked in the companion `latch-relayer` issue. Manager-gated per-token fee bounds (`set_token_fee_bounds`) additionally enforce a minimum fee floor as well as a per-token maximum across `forward`/`forward_restricted`/`forward_with_permit`; an optional per-token oracle quote-expiry guard (`set_quote_validity`) rejects forwarding against stale price quotes; and `forward_with_permit` permits are bounded by a configurable `max_permit_horizon_ledgers` deadline window so stale off-chain permits cannot be replayed far in the future.
+Singleton, permissioned contract that lets `latch-relayer` sponsor gasless transactions for hook-hasp accounts holding no XLM. Thin wrapper around OZ's `stellar-fee-abstraction` helpers, following OZ's `examples/fee-forwarder-permissioned` reference. An account signs one authorization tree covering `forward()`, with sub-invocations for the fee-token `approve` and the actual target call; the relayer (gated to the `executor` role) fills in the real `fee_amount` (`<=` the user's signed cap) and submits, paying the network's XLM fee itself. The contract collects the fee and forwards the target call atomically — either both succeed or the whole transaction reverts. Every successful `forward` also publishes a dedicated `SponsoredCallExecuted` event alongside the upstream `FeeCollected`/`ForwardExecuted` pair, giving account-history indexers a domain-named record of each sponsored call. `enable_fee_token`/`disable_fee_token`/`sweep_tokens` are manager-gated. Off-chain quoting, holding the executor credential, and submitting `forward()` transactions are out of scope here — tracked in the companion `latch-relayer` issue. Manager-gated per-token fee bounds (`set_token_fee_bounds`) additionally enforce a minimum fee floor as well as a per-token maximum across `forward`/`forward_restricted`/`forward_with_permit`; an optional per-token oracle quote-expiry guard (`set_quote_validity`) rejects forwarding against stale price quotes; and `forward_with_permit` permits are bounded by a configurable `max_permit_horizon_ledgers` deadline window so stale off-chain permits cannot be replayed far in the future.
 
 ### Timelock Vault — `templates/timelock-vault/` ✅
 
@@ -179,6 +194,7 @@ Planning, spec, and process docs live in [`docs/`](docs/):
 - [`docs/OSS_READINESS_CHECKLIST.md`](docs/OSS_READINESS_CHECKLIST.md) — Repo-agnostic checklist for getting any Latch repo ready for outside contributors
 - [`docs/ISSUE_TRIAGE_GUIDE.md`](docs/ISSUE_TRIAGE_GUIDE.md) — How we got every open issue here ready for outside contributors; apply the same process in the other Latch repos
 - [`docs/BUILD.md`](docs/BUILD.md) — Deployment records for contracts currently live on a network
+- [`docs/EVENT_INDEXING_SCHEMA.json`](docs/EVENT_INDEXING_SCHEMA.json) — Machine-readable catalog of every contract event (topic/data layouts, feed categories, explorer link templates) consumed by the account-history Event Indexer API and the frontend Activity Feed
 
 ## Contributing
 

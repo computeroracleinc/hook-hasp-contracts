@@ -285,7 +285,9 @@ fn uninstall_success() {
     e.as_contract(&address, || {
         uninstall(&e, &context_rule, &smart_account);
 
-        assert_eq!(e.events().all().events().len(), 1);
+        // Both the generic uninstall event and the session-revocation record
+        // are published — see `SessionRevoked`.
+        assert_eq!(e.events().all().events().len(), 2);
     });
 
     e.as_contract(&address, || {

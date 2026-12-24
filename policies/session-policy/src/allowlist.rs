@@ -531,6 +531,9 @@ fn validate_session_duration(e: &Env, context_rule: &ContextRule) {
 ///
 /// * topics - `["session_uninstalled", smart_account: Address]`
 /// * data - `[context_rule_id: u32]`
+/// * topics - `["session_revoked", smart_account: Address]` / data -
+///   `[context_rule_id: u32]` — same uninstall, published as an explicit
+///   session-revocation record for account-history indexing.
 pub fn uninstall(e: &Env, context_rule: &ContextRule, smart_account: &Address) {
     // Require authorization from the smart_account
     smart_account.require_auth();
