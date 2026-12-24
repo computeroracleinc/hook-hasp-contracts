@@ -4,7 +4,7 @@ extern crate std;
 
 use soroban_sdk::{
     testutils::{Address as _, Events as _},
-    Address, Bytes, BytesN, Env,
+    Address, Bytes, BytesN, Env, IntoVal, Map, Symbol, TryFromVal, Val,
 };
 
 use super::*;
@@ -410,9 +410,28 @@ fn create_account_emits_account_created_event() {
         account_salt: BytesN::from_array(&env, &[12; 32]),
     };
 
-    setup.client.create_account(&params);
+    let account = setup.client.create_account(&params);
 
-    assert_eq!(env.events().all().events().len(), 1);
+    // Pin the published event to docs/EVENT_INDEXING_SCHEMA.json: the
+    // `account_created` Symbol as the sole topic, and a payload map whose
+    // only field is the deployed account address.
+    let events = env.events().all().filter_by_contract(&setup.client.address).events();
+    assert_eq!(events.len(), 1);
+    let event = events.get(0).unwrap_or_else(|| panic!("expected one factory event"));
+
+    assert_eq!(event.topics.len(), 1, "expected only the event_name topic");
+    assert_eq!(
+        event.topics.get(0).unwrap_or_else(|| panic!("missing event_name topic")),
+        Symbol::new(&env, "account_created").into_val(&env)
+    );
+
+    let data = Map::<Symbol, Val>::try_from_val(&env, &event.data)
+        .unwrap_or_else(|_| panic!("event data must decode as a field map"));
+    assert_eq!(data.len(), 1);
+    let account_field = data
+        .get(Symbol::new(&env, "account"))
+        .unwrap_or_else(|| panic!("payload map must contain account"));
+    assert_eq!(account_field, account.into_val(&env));
 }
 
 #[test]
@@ -555,7 +574,8 @@ fn salt_collision_with_different_signers_produces_isolated_distinct_addresses() 
     let env = Env::default();
     let setup = install_factory(&env);
 
-    // Two users/parties submit the exact same account_salt, but with different signers.
+    // Two users/parties submit the exact same account_salt, but with different
+    // signers.
     let shared_salt = BytesN::from_array(&env, &[0x42; 32]);
 
     let user_a_params = AccountInitParams {
@@ -570,7 +590,8 @@ fn salt_collision_with_different_signers_produces_isolated_distinct_addresses() 
         account_salt: shared_salt.clone(),
     };
 
-    // Derived addresses must be strictly isolated and distinct despite identical salt
+    // Derived addresses must be strictly isolated and distinct despite identical
+    // salt
     let addr_a = setup.client.get_account_address(&user_a_params);
     let addr_b = setup.client.get_account_address(&user_b_params);
     assert_ne!(addr_a, addr_b);
@@ -580,7 +601,8 @@ fn salt_collision_with_different_signers_produces_isolated_distinct_addresses() 
     assert_eq!(deployed_a, addr_a);
     assert!(deployed_a.executable().is_some());
 
-    // Deploy User B's account afterwards — both succeed independently and do not collide
+    // Deploy User B's account afterwards — both succeed independently and do not
+    // collide
     let deployed_b = setup.client.create_account(&user_b_params);
     assert_eq!(deployed_b, addr_b);
     assert!(deployed_b.executable().is_some());
@@ -593,11 +615,8 @@ fn salt_collision_with_different_thresholds_produces_isolated_distinct_addresses
     let setup = install_factory(&env);
 
     let shared_salt = BytesN::from_array(&env, &[0x77; 32]);
-    let signers = soroban_sdk::vec![
-        &env,
-        ext_ed25519_signer(&env, 11),
-        ext_ed25519_signer(&env, 12),
-    ];
+    let signers =
+        soroban_sdk::vec![&env, ext_ed25519_signer(&env, 11), ext_ed25519_signer(&env, 12),];
 
     let params_thresh_1 = AccountInitParams {
         signers: signers.clone(),
@@ -605,11 +624,8 @@ fn salt_collision_with_different_thresholds_produces_isolated_distinct_addresses
         account_salt: shared_salt.clone(),
     };
 
-    let params_thresh_2 = AccountInitParams {
-        signers,
-        threshold: Some(2),
-        account_salt: shared_salt,
-    };
+    let params_thresh_2 =
+        AccountInitParams { signers, threshold: Some(2), account_salt: shared_salt };
 
     let addr_thresh_1 = setup.client.get_account_address(&params_thresh_1);
     let addr_thresh_2 = setup.client.get_account_address(&params_thresh_2);
@@ -637,8 +653,8 @@ fn front_running_deployment_is_idempotent_and_safe() {
 
     let target_account_address = setup.client.get_account_address(&params);
 
-    // Adversary observes transaction in mempool and front-runs by calling create_account
-    // with the identical parameters first
+    // Adversary observes transaction in mempool and front-runs by calling
+    // create_account with the identical parameters first
     let front_run_deployed = setup.client.create_account(&params);
     assert_eq!(front_run_deployed, target_account_address);
     assert!(front_run_deployed.executable().is_some());
@@ -647,8 +663,9 @@ fn front_running_deployment_is_idempotent_and_safe() {
     assert_eq!(env.events().all().events().len(), 1);
 
     // Honest user's subsequent create_account call executes
-    // Because deployment is idempotent, it succeeds safely, returning the expected account address
-    // without deploying duplicate state or emitting a duplicate creation event
+    // Because deployment is idempotent, it succeeds safely, returning the expected
+    // account address without deploying duplicate state or emitting a duplicate
+    // creation event
     let honest_deployed = setup.client.create_account(&params);
     assert_eq!(honest_deployed, target_account_address);
     assert_eq!(honest_deployed, front_run_deployed);
@@ -672,8 +689,8 @@ fn front_running_attempt_with_malicious_signers_does_not_hijack_victim_address()
     };
     let victim_address = setup.client.get_account_address(&victim_params);
 
-    // Adversary attempts to hijack victim's deployment by front-running with the same salt
-    // but replacing victim's signer with attacker's signer
+    // Adversary attempts to hijack victim's deployment by front-running with the
+    // same salt but replacing victim's signer with attacker's signer
     let attacker_params = AccountInitParams {
         signers: soroban_sdk::vec![&env, ext_ed25519_signer(&env, 99)],
         threshold: None,
@@ -689,7 +706,8 @@ fn front_running_attempt_with_malicious_signers_does_not_hijack_victim_address()
     assert_eq!(attacker_deployed, attacker_address);
     assert_ne!(attacker_deployed, victim_address);
 
-    // Victim deploys afterwards; victim's deployment succeeds unhindered at victim_address
+    // Victim deploys afterwards; victim's deployment succeeds unhindered at
+    // victim_address
     let victim_deployed = setup.client.create_account(&victim_params);
     assert_eq!(victim_deployed, victim_address);
     assert_ne!(victim_deployed, attacker_deployed);

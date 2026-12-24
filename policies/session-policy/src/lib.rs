@@ -4,6 +4,7 @@ mod allowlist;
 mod pruning;
 
 pub use allowlist::{
+    emit_session_enforced, emit_session_installed, emit_session_revoked, emit_session_uninstalled,
     AllSessionsRevoked, SessionAccountParams, SessionData, SessionError, SessionRevoked,
     SessionStorageKey, SessionsBatchRevoked, MAX_BATCH_REVOCATIONS, MAX_SESSION_DURATION,
     REVOCATION_BITS_PER_WORD,

@@ -102,9 +102,15 @@ pub enum FactoryError {
     TokenNotWhitelisted = 15,
 }
 
+/// Event emitted when the factory deploys a new deterministic smart account.
 #[contractevent]
 pub struct AccountCreated {
     pub account: Address,
+}
+
+/// Emits the [`AccountCreated`] event.
+pub fn emit_account_created(e: &Env, account: &Address) {
+    AccountCreated { account: account.clone() }.publish(e);
 }
 
 #[contract]
@@ -157,7 +163,8 @@ impl Contract {
     /// # Arguments
     ///
     /// * `env` - Access to the Soroban environment.
-    /// * `params` - Initialization parameters specifying the initial signers, threshold, and deploy salt.
+    /// * `params` - Initialization parameters specifying the initial signers,
+    ///   threshold, and deploy salt.
     ///
     /// # Returns
     ///
@@ -166,11 +173,16 @@ impl Contract {
     /// # Errors
     ///
     /// * [`FactoryError::NoSigners`] - If `signers` is empty.
-    /// * [`FactoryError::DuplicateSigner`] - If duplicate signers are detected after canonicalization.
-    /// * [`FactoryError::MissingThreshold`] - If threshold is missing when more than 1 signer is provided.
-    /// * [`FactoryError::InvalidThreshold`] - If threshold is 0 or exceeds the number of signers.
-    /// * [`FactoryError::InvalidEd25519Key`] - If an Ed25519 signer key length is not 32 bytes.
-    /// * [`FactoryError::InvalidWebAuthnKey`] - If a WebAuthn public key is less than 65 bytes or does not start with `0x04`.
+    /// * [`FactoryError::DuplicateSigner`] - If duplicate signers are detected
+    ///   after canonicalization.
+    /// * [`FactoryError::MissingThreshold`] - If threshold is missing when more
+    ///   than 1 signer is provided.
+    /// * [`FactoryError::InvalidThreshold`] - If threshold is 0 or exceeds the
+    ///   number of signers.
+    /// * [`FactoryError::InvalidEd25519Key`] - If an Ed25519 signer key length
+    ///   is not 32 bytes.
+    /// * [`FactoryError::InvalidWebAuthnKey`] - If a WebAuthn public key is
+    ///   less than 65 bytes or does not start with `0x04`.
     pub fn get_account_address(env: Env, params: AccountInitParams) -> Address {
         let normalized = normalize_params(&env, params);
         env.deployer()
@@ -179,13 +191,15 @@ impl Contract {
     }
 
     /// Deploys a new Latch smart account configured with the specified signers
-    /// and threshold policy. If an account at the deterministic address already exists,
-    /// returns its address idempotently without attempting redeployment.
+    /// and threshold policy. If an account at the deterministic address already
+    /// exists, returns its address idempotently without attempting
+    /// redeployment.
     ///
     /// # Arguments
     ///
     /// * `env` - Access to the Soroban environment.
-    /// * `params` - Initialization parameters specifying initial signers, threshold, and deploy salt.
+    /// * `params` - Initialization parameters specifying initial signers,
+    ///   threshold, and deploy salt.
     ///
     /// # Returns
     ///
@@ -196,10 +210,14 @@ impl Contract {
     /// * [`FactoryError::MissingConfig`] - If factory configuration is not set.
     /// * [`FactoryError::NoSigners`] - If `signers` is empty.
     /// * [`FactoryError::DuplicateSigner`] - If duplicate signers are detected.
-    /// * [`FactoryError::MissingThreshold`] - If threshold is omitted when multiple signers exist.
-    /// * [`FactoryError::InvalidThreshold`] - If threshold is zero or greater than the number of signers.
-    /// * [`FactoryError::InvalidEd25519Key`] - If an Ed25519 signer key length is not 32 bytes.
-    /// * [`FactoryError::InvalidWebAuthnKey`] - If a WebAuthn public key is invalid.
+    /// * [`FactoryError::MissingThreshold`] - If threshold is omitted when
+    ///   multiple signers exist.
+    /// * [`FactoryError::InvalidThreshold`] - If threshold is zero or greater
+    ///   than the number of signers.
+    /// * [`FactoryError::InvalidEd25519Key`] - If an Ed25519 signer key length
+    ///   is not 32 bytes.
+    /// * [`FactoryError::InvalidWebAuthnKey`] - If a WebAuthn public key is
+    ///   invalid.
     ///
     /// # Events
     ///
@@ -270,7 +288,7 @@ impl Contract {
             REGISTRY_EXTEND_AMOUNT,
         );
 
-        AccountCreated { account: account.clone() }.publish(&env);
+        emit_account_created(&env, &account);
         account
     }
 
@@ -279,19 +297,17 @@ impl Contract {
     /// entry has expired.
     pub fn get_account_created_at(env: Env, account: Address) -> Option<u32> {
         let registry_key = DataKey::AccountRegistry(account);
-        env.storage()
-            .persistent()
-            .get::<_, u32>(&registry_key)
-            .inspect(|_| {
-                env.storage().persistent().extend_ttl(
-                    &registry_key,
-                    REGISTRY_TTL_THRESHOLD,
-                    REGISTRY_EXTEND_AMOUNT,
-                );
-            })
+        env.storage().persistent().get::<_, u32>(&registry_key).inspect(|_| {
+            env.storage().persistent().extend_ttl(
+                &registry_key,
+                REGISTRY_TTL_THRESHOLD,
+                REGISTRY_EXTEND_AMOUNT,
+            );
+        })
     }
 
-    /// Retrieves the configured verifier contract address for a given signer kind.
+    /// Retrieves the configured verifier contract address for a given signer
+    /// kind.
     ///
     /// # Arguments
     ///
@@ -304,7 +320,8 @@ impl Contract {
     ///
     /// # Errors
     ///
-    /// * [`FactoryError::MissingConfig`] - If factory configuration is not initialized.
+    /// * [`FactoryError::MissingConfig`] - If factory configuration is not
+    ///   initialized.
     pub fn get_verifier(env: Env, signer_kind: SignerKind) -> Address {
         let config = get_config(&env);
         match signer_kind {
@@ -325,7 +342,8 @@ impl Contract {
     ///
     /// # Errors
     ///
-    /// * [`FactoryError::MissingConfig`] - If factory configuration is not initialized.
+    /// * [`FactoryError::MissingConfig`] - If factory configuration is not
+    ///   initialized.
     pub fn get_threshold_policy(env: Env) -> Address {
         get_config(&env).threshold_policy
     }
@@ -388,7 +406,9 @@ fn canonicalize_signers(env: &Env, signers: &Vec<AccountSignerInit>) -> Vec<Acco
         let mut idx = 0u32;
 
         while idx < canonical.len() {
-            let existing = canonical.get(idx).unwrap_or_else(|| panic_with_error!(env, FactoryError::InternalError));
+            let existing = canonical
+                .get(idx)
+                .unwrap_or_else(|| panic_with_error!(env, FactoryError::InternalError));
             match compare_signers(&existing, &signer) {
                 core::cmp::Ordering::Equal => {
                     panic_with_error!(env, FactoryError::DuplicateSigner);

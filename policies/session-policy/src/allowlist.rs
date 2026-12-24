@@ -179,7 +179,13 @@ pub const MAX_BATCH_REVOCATIONS: u32 = 64;
 
 // ################## HELPER ##################
 
-fn emit_session_enforced(e: &Env, smart_account: &Address, context_rule_id: u32, fn_name: &Symbol) {
+/// Emits the [`SessionEnforced`] event.
+pub fn emit_session_enforced(
+    e: &Env,
+    smart_account: &Address,
+    context_rule_id: u32,
+    fn_name: &Symbol,
+) {
     SessionEnforced {
         smart_account: smart_account.clone(),
         context_rule_id,
@@ -188,7 +194,8 @@ fn emit_session_enforced(e: &Env, smart_account: &Address, context_rule_id: u32,
     .publish(e);
 }
 
-fn emit_session_created(
+/// Emits the [`SessionInstalled`] event.
+pub fn emit_session_installed(
     e: &Env,
     smart_account: &Address,
     context_rule_id: u32,
@@ -202,8 +209,14 @@ fn emit_session_created(
     .publish(e);
 }
 
-fn emit_session_revoked(e: &Env, smart_account: &Address, context_rule_id: u32) {
+/// Emits the [`SessionUninstalled`] event.
+pub fn emit_session_uninstalled(e: &Env, smart_account: &Address, context_rule_id: u32) {
     SessionUninstalled { smart_account: smart_account.clone(), context_rule_id }.publish(e);
+}
+
+/// Emits the [`SessionRevoked`] event.
+pub fn emit_session_revoked(e: &Env, smart_account: &Address, session_id: u32) {
+    SessionRevoked { smart_account: smart_account.clone(), session_id }.publish(e);
 }
 
 fn emit_sessions_batch_revoked(e: &Env, smart_account: &Address, session_ids: &Vec<u32>) {
@@ -467,7 +480,7 @@ pub fn create_session(
     e.storage().persistent().set(&epoch_key, &current_session_epoch(e, smart_account));
     e.storage().persistent().extend_ttl(&epoch_key, SESSION_TTL_THRESHOLD, SESSION_EXTEND_AMOUNT);
 
-    emit_session_created(e, smart_account, context_rule.id, &params.allowed_fns);
+    emit_session_installed(e, smart_account, context_rule.id, &params.allowed_fns);
 }
 
 /// Reclaims all persistent and temporary storage associated with the session
@@ -554,7 +567,7 @@ pub fn uninstall(e: &Env, context_rule: &ContextRule, smart_account: &Address) {
     let epoch_key = SessionStorageKey::SessionCreationEpoch(smart_account.clone(), context_rule.id);
     e.storage().persistent().remove(&epoch_key);
 
-    emit_session_revoked(e, smart_account, context_rule.id);
+    emit_session_uninstalled(e, smart_account, context_rule.id);
 }
 
 /// Revokes a session by setting its bit in the smart account's revocation
@@ -605,7 +618,7 @@ pub fn revoke_session(e: &Env, session_id: u32, smart_account: &Address) {
     e.storage().persistent().set(&bitmap_key, &(word | mask));
     e.storage().persistent().extend_ttl(&bitmap_key, SESSION_TTL_THRESHOLD, SESSION_EXTEND_AMOUNT);
 
-    SessionRevoked { smart_account: smart_account.clone(), session_id }.publish(e);
+    emit_session_revoked(e, smart_account, session_id);
 }
 
 /// Revokes several sessions in one transaction by setting each session's bit
