@@ -1,0 +1,142 @@
+name: Upstream Dependency Drift Check
+
+on:
+  schedule:
+    # Weekly on Mondays at 09:00 UTC
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  upstream-drift-check:
+    name: Check OpenZeppelin stellar-contracts Drift
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Run upstream drift check
+        id: drift
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          python3 scripts/check_upstream_drift.py --output-json drift-report.json
+          rc=$?
+          set -e
+          echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
+
+      - name: Create or update drift tracking issue
+        if: steps.drift.outputs.exit_code != '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PYEOF'
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+
+          report_path = Path("drift-report.json")
+          if not report_path.is_file():
+              print("No drift-report.json found; skipping issue creation.")
+              raise SystemExit(0)
+
+          data = json.loads(report_path.read_text(encoding="utf-8"))
+          has_drift = bool(data.get("has_drift"))
+          has_security = bool(data.get("has_security_issue"))
+          if not has_drift and not has_security:
+              print("Up to date; no tracking issue needed.")
+              raise SystemExit(0)
+
+          pinned = data.get("pinned_version") or "unknown"
+          latest = data.get("latest_upstream_stable") or "unknown"
+          repo = os.environ["GITHUB_REPOSITORY"]
+
+          title = f"[Supply Chain] Upstream stellar-contracts drift detected (pinned {pinned} -> latest {latest})"
+
+          lines = [
+              "### Upstream Dependency Drift Report",
+              "",
+              f"- **Pinned `stellar-accounts` version:** `{pinned}`",
+              f"- **Latest upstream stable:** `{latest}`",
+              f"- **Security advisory / patch detected:** `{'YES' if has_security else 'No'}`",
+              "",
+          ]
+
+          if pinned != "unknown" and latest != "unknown":
+              lines.append(
+                  f"**Changelog diff:** https://github.com/OpenZeppelin/stellar-contracts/compare/v{pinned}...v{latest}"
+              )
+              lines.append("")
+
+          advisories = data.get("active_advisories") or []
+          if advisories:
+              lines.append("#### Active Security Advisories")
+              for adv in advisories:
+                  lines.append(
+                      f"- **[{adv.get('ghsa_id', 'GHSA')}]** {adv.get('summary', '')} "
+                      f"(Severity: `{adv.get('severity', 'unknown')}`, Patched: `{adv.get('patched_versions', 'unknown')}`) — {adv.get('html_url', '')}"
+                  )
+              lines.append("")
+
+          sec_releases = data.get("security_releases") or []
+          if sec_releases:
+              lines.append("#### Upstream Security Releases")
+              for sr in sec_releases:
+                  lines.append(f"- `{sr.get('tag', '')}`: {sr.get('name', '')} — {sr.get('url', '')}")
+              lines.append("")
+
+          higher = data.get("higher_releases") or []
+          if higher:
+              lines.append("#### Newer Upstream Releases")
+              for hr in higher[:10]:
+                  lines.append(f"- `{hr.get('tag', '')}`: {hr.get('name', '')} ({hr.get('published_at', '')}) — {hr.get('url', '')}")
+              lines.append("")
+
+          body = "\n".join(lines)
+
+          existing_raw = subprocess.check_output(
+              [
+                  "gh", "issue", "list",
+                  "--repo", repo,
+                  "--state", "open",
+                  "--label", "area:supply-chain",
+                  "--json", "number,title",
+                  "--limit", "50",
+              ],
+              text=True,
+          )
+          existing = json.loads(existing_raw)
+          match = next((iss for iss in existing if iss.get("title") == title), None)
+
+          if match:
+              num = str(match["number"])
+              subprocess.run(
+                  ["gh", "issue", "comment", num, "--repo", repo, "--body", body],
+                  check=True,
+              )
+              print(f"Updated existing tracking issue #{num}.")
+          else:
+              subprocess.run(
+                  [
+                      "gh", "issue", "create",
+                      "--repo", repo,
+                      "--title", title,
+                      "--body", body,
+                      "--label", "area:supply-chain",
+                  ],
+                  check=True,
+              )
+              print("Created new drift tracking issue.")
+          PYEOF

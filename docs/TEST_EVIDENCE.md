@@ -77,6 +77,16 @@ From the workspace root at the source revision above, run:
 cargo test --workspace --locked
 ```
 
+### Code Coverage with `cargo-llvm-cov`
+
+Code coverage is enforced in CI via `.github/workflows/coverage.yml` (`>= 85%` line coverage floor, `>= 90%` on core `latch-smart-account`, `factory-contract`, and `fee-forwarder`).
+To measure coverage locally:
+
+```sh
+cargo llvm-cov --workspace --exclude dummy-account --exclude dummy-singleton --ignore-filename-regex '(bench|fuzz_test)\.rs$' --lcov --output-path lcov.info
+cargo llvm-cov --package smart-account --summary-only
+```
+
 ### Mutation Testing with `cargo-mutants`
 
 Mutation testing pipeline is configured via `.cargo/mutants.toml` and CI workflow `.github/workflows/mutation-testing.yml`.
