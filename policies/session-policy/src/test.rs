@@ -1057,8 +1057,8 @@ fn uninstall_removes_the_session_epoch_binding_entry() {
 // topic 0, the smart account Address in topic 1, and exactly the documented
 // payload fields in the event data map.
 
-fn policy_events(e: &Env, policy: &Address) -> Vec<soroban_sdk::testutils::ContractEvent> {
-    e.events().all().filter_by_contract(policy).events()
+fn policy_events(e: &Env, policy: &Address) -> std::vec::Vec<soroban_sdk::xdr::ContractEvent> {
+    e.events().all().filter_by_contract(policy).events().to_vec()
 }
 
 /// Asserts the latest event published by the policy contract matches the
@@ -1075,29 +1075,29 @@ fn assert_event_matches_indexing_schema(
     expected_fields: &Vec<(Symbol, Val)>,
 ) {
     let events = policy_events(e, policy);
-    assert_eq!(events.len(), expected_event_count);
+    assert_eq!(events.len(), expected_event_count as usize);
     let latest = events
-        .get(events.len().saturating_sub(1))
+        .last()
         .unwrap_or_else(|| panic!("expected at least one session-policy event"));
+    let soroban_sdk::xdr::ContractEventBody::V0(v0) = &latest.body;
 
-    assert_eq!(latest.topics.len(), 2, "expected event_name and smart_account topics");
-    assert_eq!(
-        latest.topics.get(0).unwrap_or_else(|| panic!("missing event_name topic")),
-        Symbol::new(e, event_name).into_val(e)
-    );
-    assert_eq!(
-        latest.topics.get(1).unwrap_or_else(|| panic!("missing smart_account topic")),
-        smart_account.into_val(e)
-    );
+    assert_eq!(v0.topics.len(), 2, "expected event_name and smart_account topics");
+    let topic0 = Symbol::try_from_val(e, &Val::try_from_val(e, &v0.topics[0]).unwrap()).unwrap();
+    let topic1 = Address::try_from_val(e, &Val::try_from_val(e, &v0.topics[1]).unwrap()).unwrap();
+    assert_eq!(topic0, Symbol::new(e, event_name));
+    assert_eq!(topic1, smart_account.clone());
 
-    let data = Map::<Symbol, Val>::try_from_val(e, &latest.data)
+    let data_val = Val::try_from_val(e, &v0.data).unwrap();
+    let data = Map::<Symbol, Val>::try_from_val(e, &data_val)
         .unwrap_or_else(|_| panic!("event data must decode as a field map"));
-    assert_eq!(data.len(), expected_fields.len() as u32);
+    assert_eq!(data.len(), expected_fields.len());
     for (field, expected) in expected_fields.iter() {
         let actual = data
             .get(field.clone())
             .unwrap_or_else(|| panic!("payload map must contain {}", event_name));
-        assert_eq!(actual, expected.clone());
+        let actual_sc = soroban_sdk::xdr::ScVal::try_from_val(e, &actual).unwrap();
+        let expected_sc = soroban_sdk::xdr::ScVal::try_from_val(e, &expected).unwrap();
+        assert_eq!(actual_sc, expected_sc);
     }
 }
 

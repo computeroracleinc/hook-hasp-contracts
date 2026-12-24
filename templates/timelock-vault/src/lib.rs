@@ -628,7 +628,7 @@ impl TimelockVault {
         }
 
         // ── Cumulative-cap gate ──
-        let withdrawable = Self::get_withdrawable_amount(&e, &token);
+        let withdrawable = Self::get_withdrawable_amount(&e, token.clone());
         if amount > withdrawable {
             panic_with_error!(&e, VaultError::WithdrawalCapExceeded);
         }
