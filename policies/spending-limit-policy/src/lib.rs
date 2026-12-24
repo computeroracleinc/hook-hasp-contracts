@@ -36,6 +36,33 @@ pub enum SpendingLimitPolicyError {
     WindowArithmeticOverflow = 1,
 }
 
+/// Read-only snapshot of the rolling-window allowance state at the time of
+/// the query.  All fields are computed without mutating storage.
+///
+/// - `limit`              — the configured spending cap (in token stroops).
+/// - `spent_in_window`    — amount already spent within the current window,
+///                          accounting for automatic reset if the window has
+///                          elapsed.  Saturates to `0` when all history
+///                          entries are outside the window.
+/// - `remaining`          — `max(0, limit - spent_in_window)`.  Never
+///                          negative even if the limit was lowered below
+///                          already-spent funds mid-window.
+/// - `window_start_ledger`— oldest ledger still inside the rolling window
+///                          (`current_ledger - period_ledgers`).
+/// - `window_reset_ledger`— ledger at which the oldest in-window entry ages
+///                          out and `spent_in_window` will naturally drop.
+///                          Returns `current_ledger + period_ledgers` when
+///                          the history is empty.
+#[contracttype]
+#[derive(Clone, Debug, PartialEq)]
+pub struct AllowanceSnapshot {
+    pub limit: i128,
+    pub spent_in_window: i128,
+    pub remaining: i128,
+    pub window_start_ledger: u32,
+    pub window_reset_ledger: u32,
+}
+
 #[contracttype]
 #[derive(Clone, Debug, PartialEq)]
 struct CompactSpendingEntry {
@@ -231,6 +258,25 @@ fn cleanup_old_entries(
     removed_total
 }
 
+/// Computes the live spent total by summing only history entries that fall
+/// within the current rolling window (`> window_start_ledger`).  Used by
+/// `get_remaining_allowance` to report an accurate remaining balance without
+/// mutating storage.  Returns 0 when every entry has aged out.
+fn compute_live_window_spent(
+    _e: &Env,
+    data: &SpendingLimitData,
+    current_ledger: u32,
+) -> i128 {
+    let cutoff = current_ledger.saturating_sub(data.period_ledgers);
+    let mut total = 0i128;
+    for entry in data.spending_history.iter() {
+        if entry.ledger_sequence > cutoff {
+            total = total.saturating_add(entry.amount);
+        }
+    }
+    total
+}
+
 #[contract]
 pub struct SpendingLimitPolicy;
 
@@ -422,6 +468,80 @@ impl SpendingLimitPolicy {
         let remaining = data.spending_limit.saturating_sub(data.cached_total_spent).max(0);
         (amount >= 0 && amount <= remaining, remaining)
     }
+
+    /// Returns a live read-only snapshot of the rolling-window allowance for
+    /// `(context_rule_id, smart_account)` without mutating any state.
+    ///
+    /// If the rolling window has fully elapsed since `window_start_ledger`
+    /// (i.e. `current_ledger >= window_start_ledger + period_ledgers`), the
+    /// snapshot reports `spent_in_window = 0` and `remaining = limit`
+    /// reflecting the automatic reset, without touching storage.
+    ///
+    /// `remaining` is computed with `saturating_sub` so it is always `>= 0`
+    /// even when the limit was lowered mid-window below already-spent funds.
+    pub fn get_remaining_allowance(
+        e: &Env,
+        context_rule_id: u32,
+        smart_account: Address,
+    ) -> AllowanceSnapshot {
+        let data = read_data(e, context_rule_id, &smart_account);
+        let current_ledger = e.ledger().sequence();
+
+        // Determine the oldest ledger still inside the rolling window.
+        let window_start_ledger = current_ledger.saturating_sub(data.period_ledgers);
+        // The window resets at the ledger after the first still-active entry,
+        // or period_ledgers from now if there are no entries.
+        let window_reset_ledger = data
+            .spending_history
+            .get(0)
+            .map(|entry| entry.ledger_sequence + data.period_ledgers)
+            .unwrap_or(current_ledger + data.period_ledgers);
+
+        // If the window has elapsed entirely, report a fully reset state.
+        let (spent_in_window, remaining) =
+            if data.spending_history.is_empty()
+                || data
+                    .spending_history
+                    .get(0)
+                    .map(|e| e.ledger_sequence <= window_start_ledger)
+                    .unwrap_or(false)
+            {
+                // All entries are outside the current window; treat as reset.
+                let spent = compute_live_window_spent(e, &data, current_ledger);
+                let rem = data.spending_limit.saturating_sub(spent).max(0);
+                (spent, rem)
+            } else {
+                let spent = data.cached_total_spent.max(0);
+                let rem = data.spending_limit.saturating_sub(spent).max(0);
+                (spent, rem)
+            };
+
+        AllowanceSnapshot {
+            limit: data.spending_limit,
+            spent_in_window,
+            remaining,
+            window_start_ledger,
+            window_reset_ledger,
+        }
+    }
+
+    /// Returns the ledger sequence number at which the current rolling window
+    /// will reset (i.e. the oldest in-window entry's ledger + period_ledgers).
+    ///
+    /// Returns `current_ledger + period_ledgers` when the history is empty
+    /// (window has never been used or has already fully elapsed).
+    pub fn get_window_reset_ledger(
+        e: &Env,
+        context_rule_id: u32,
+        smart_account: Address,
+    ) -> u32 {
+        let data = read_data(e, context_rule_id, &smart_account);
+        let current_ledger = e.ledger().sequence();
+        data.spending_history
+            .get(0)
+            .map(|entry| entry.ledger_sequence + data.period_ledgers)
+            .unwrap_or(current_ledger + data.period_ledgers)
+    }
 }
 
 #[cfg(test)]
@@ -429,3 +549,6 @@ mod test;
 
 #[cfg(test)]
 mod boundary_test;
+
+#[cfg(test)]
+mod allowance_view_test;

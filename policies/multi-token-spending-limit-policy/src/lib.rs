@@ -272,6 +272,84 @@ fn cleanup_old_entries(
     removed_total
 }
 
+/// Read-only snapshot of the aggregate USD rolling-window allowance state at
+/// query time.  All fields are computed without mutating storage.
+///
+/// - `token`               — the token this snapshot was requested for
+///                           (populated only by `get_token_allowance` and
+///                           `get_all_token_allowances`; zero-value for the
+///                           aggregate view).
+/// - `limit_usd`           — the configured USD spending cap.
+/// - `spent_in_window_usd` — USD already spent in the current window,
+///                           accounting for automatic reset if the window has
+///                           elapsed.  Saturates to `0` when all history
+///                           entries are outside the window.
+/// - `remaining_usd`       — `max(0, limit_usd - spent_in_window_usd)`.
+///                           Never negative even if the limit was lowered
+///                           below already-spent funds mid-window.
+/// - `window_start_ledger` — oldest ledger still inside the rolling window
+///                           (`current_ledger - period_ledgers`).
+/// - `window_reset_ledger` — ledger at which the oldest in-window entry ages
+///                           out.  Returns `current_ledger + period_ledgers`
+///                           when the history is empty.
+#[contracttype]
+#[derive(Clone, Debug, PartialEq)]
+pub struct MultiTokenAllowanceSnapshot {
+    pub token: Address,
+    pub limit_usd: i128,
+    pub spent_in_window_usd: i128,
+    pub remaining_usd: i128,
+    pub window_start_ledger: u32,
+    pub window_reset_ledger: u32,
+}
+
+/// Computes a [`MultiTokenAllowanceSnapshot`] by walking the spending history
+/// to find the live in-window spent total.  Called only by read-only view
+/// functions — never mutates storage.
+///
+/// When the window has elapsed entirely (`spent_in_window_usd` recalculated
+/// from entries still in-window == 0) the snapshot shows full remaining
+/// capacity.
+fn compute_snapshot(
+    _e: &Env,
+    data: &PolicyData,
+    current_ledger: u32,
+) -> MultiTokenAllowanceSnapshot {
+    let cutoff = current_ledger.saturating_sub(data.period_ledgers);
+    let window_start_ledger = cutoff;
+    let window_reset_ledger = data
+        .spending_history
+        .get(0)
+        .map(|entry| entry.ledger + data.period_ledgers)
+        .unwrap_or(current_ledger + data.period_ledgers);
+
+    // Walk history to compute live in-window spent (without mutating).
+    let mut spent_in_window_usd: i128 = 0;
+    for entry in data.spending_history.iter() {
+        if entry.ledger > cutoff {
+            spent_in_window_usd = spent_in_window_usd.saturating_add(entry.amount_usd);
+        }
+    }
+
+    let remaining_usd = data.spending_limit_usd.saturating_sub(spent_in_window_usd).max(0);
+
+    // Use a placeholder Address for the aggregate view — callers that need
+    // the token address use get_token_allowance / get_all_token_allowances.
+    let token = data
+        .allowed_tokens
+        .get(0)
+        .unwrap_or_else(|| data.oracle_address.clone());
+
+    MultiTokenAllowanceSnapshot {
+        token,
+        limit_usd: data.spending_limit_usd,
+        spent_in_window_usd,
+        remaining_usd,
+        window_start_ledger,
+        window_reset_ledger,
+    }
+}
+
 #[contract]
 pub struct MultiTokenSpendingLimitPolicy;
 
@@ -516,6 +594,84 @@ impl MultiTokenSpendingLimitPolicy {
         get_policy_data(e, context_rule_id, &smart_account)
     }
 
+    /// Returns a live read-only USD allowance snapshot for a single token
+    /// within `(context_rule_id, smart_account)` without mutating any state.
+    ///
+    /// If the rolling window has fully elapsed, `spent_in_window` reflects the
+    /// live remaining spend (which may be `0`) and `remaining` reflects the
+    /// full limit.  `remaining` is computed with `saturating_sub` so it
+    /// is always `>= 0` even if the limit was lowered mid-window below
+    /// already-spent funds.
+    ///
+    /// # Errors
+    ///
+    /// * [`Error::NotInstalled`] - When the policy is not installed.
+    /// * [`Error::TokenNotAllowed`] - When `token` is not in the allowed list.
+    pub fn get_token_allowance(
+        e: &Env,
+        context_rule_id: u32,
+        smart_account: Address,
+        token: Address,
+    ) -> MultiTokenAllowanceSnapshot {
+        let data = get_policy_data(e, context_rule_id, &smart_account);
+        let current_ledger = e.ledger().sequence();
+
+        // Verify token is allowed.
+        if data.allowed_tokens.first_index_of(&token).is_none() {
+            panic_with_error!(e, Error::TokenNotAllowed);
+        }
+
+        compute_snapshot(e, &data, current_ledger)
+    }
+
+    /// Returns USD allowance snapshots for all allowed tokens in the
+    /// `(context_rule_id, smart_account)` installation.
+    ///
+    /// All entries share the same aggregate USD spending state; the per-token
+    /// breakdown is for display purposes so callers can see which tokens
+    /// are permitted.
+    ///
+    /// # Errors
+    ///
+    /// * [`Error::NotInstalled`] - When the policy is not installed.
+    pub fn get_all_token_allowances(
+        e: &Env,
+        context_rule_id: u32,
+        smart_account: Address,
+    ) -> Vec<MultiTokenAllowanceSnapshot> {
+        let data = get_policy_data(e, context_rule_id, &smart_account);
+        let current_ledger = e.ledger().sequence();
+        let snapshot = compute_snapshot(e, &data, current_ledger);
+        let mut results = Vec::new(e);
+        // Each allowed token shares the aggregate snapshot; callers
+        // requesting per-token views receive one entry per token with
+        // the same aggregate USD totals and the token address populated.
+        for token in data.allowed_tokens.iter() {
+            results.push_back(MultiTokenAllowanceSnapshot {
+                token,
+                ..snapshot.clone()
+            });
+        }
+        results
+    }
+
+    /// Returns the ledger sequence at which the oldest in-window spending
+    /// entry ages out and the aggregate spent total will naturally drop.
+    ///
+    /// Returns `current_ledger + period_ledgers` when history is empty.
+    pub fn get_window_reset_ledger(
+        e: &Env,
+        context_rule_id: u32,
+        smart_account: Address,
+    ) -> u32 {
+        let data = get_policy_data(e, context_rule_id, &smart_account);
+        let current_ledger = e.ledger().sequence();
+        data.spending_history
+            .get(0)
+            .map(|entry| entry.ledger + data.period_ledgers)
+            .unwrap_or(current_ledger + data.period_ledgers)
+    }
+
     /// Reclaims all persistent storage associated with this policy for the
     /// given smart account and context rule. Unlike `uninstall`, this is
     /// idempotent: it succeeds even when the entry is already absent or has
@@ -539,3 +695,5 @@ impl MultiTokenSpendingLimitPolicy {
 mod test;
 #[cfg(test)]
 mod boundary_test;
+#[cfg(test)]
+mod allowance_view_test;
