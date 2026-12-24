@@ -76,4 +76,18 @@ describe("Multi-sig approval workflow across disconnected clients", () => {
     assert.equal(parsed.code, 101);
     assert.equal(parsed.message, "Spending limit exceeded for this asset.");
   });
+
+  it("translates SessionError codes 6, 7, and 8 for session lifecycle errors", () => {
+    const durationErr = parseSorobanRpcError("HostError: Error(Contract, #6)");
+    assert.equal(durationErr.code, 6);
+    assert.match(durationErr.message, /30-day maximum/i);
+
+    const revokedErr = parseSorobanRpcError("HostError: Error(Contract, #7)");
+    assert.equal(revokedErr.code, 7);
+    assert.match(revokedErr.message, /revoked/i);
+
+    const alreadyRevokedErr = parseSorobanRpcError("HostError: Error(Contract, #8)");
+    assert.equal(alreadyRevokedErr.code, 8);
+    assert.match(alreadyRevokedErr.message, /already been revoked/i);
+  });
 });

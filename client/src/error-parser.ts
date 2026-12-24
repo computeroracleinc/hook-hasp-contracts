@@ -16,6 +16,9 @@ export const SOROBAN_ERROR_DICTIONARY: Record<number, string> = {
   3: "Session policy allowed_fns list is empty or exceeds the maximum.",
   4: "This contract method is not permitted by the active session policy.",
   5: "Session policy is already installed for this context rule.",
+  6: "Session duration exceeds the 30-day maximum allowed by session-policy.",
+  7: "This session key has been revoked by the smart account owner.",
+  8: "This session key has already been revoked.",
 
   // Spending limit / Multi-token spending limit
   101: "Spending limit exceeded for this asset.",
