@@ -109,7 +109,7 @@ the specific crate you're working on before running them.
 
 5. Open a pull request against `main`. Start the body with "Fixes #123" (or
    "Resolves #123") to link it to the issue it resolves, and follow the
-   [PR template](.github/pull_request_template.md).
+   [PR template](.github/PULL_REQUEST_TEMPLATE.md).
 
 6. A maintainer will review your code, check that everything passes, and
    may ask for changes before merging.
