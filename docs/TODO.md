@@ -95,8 +95,14 @@ not yet drafted or filed.
 
 ## Governance docs
 
-- [ ] Revisit `SECURITY.md`'s "Status" section once an audit happens (post-audit template is in place).
-- [x] Revisit the bug-bounty question — `SECURITY.md` updated with SLAs, scope, and severity rubric, and `docs/BUG_BOUNTY_SPEC.md` drafted for Mainnet activation.
+- [x] **Update `SECURITY.md`** with post-audit status template, bug bounty scope,
+      disclosure SLAs, in-scope/out-of-scope tables, and Soroban severity rubric.
+      Done 2026-12-18 via PR for issue #322.
+- [x] **Create `docs/BUG_BOUNTY_SPEC.md`** (Immunefi-style) with Safe Harbor clauses,
+      payout tier placeholders aligned with Severity Rubric, and scope matching
+      `docs/AUDIT_SCOPE.md`. Done 2026-12-18 via PR for issue #322.
+- [ ] Revisit the bug-bounty question — **activated** via BUG_BOUNTY_SPEC.md;
+      program goes live on Mainnet announcement.
 - [x] **`CODEOWNERS` and repository governance automation (#304).** Added
       `.github/CODEOWNERS` mapping contract, verifier, policy, template,
       SDK/client, CI/script, and documentation paths to domain maintainer
