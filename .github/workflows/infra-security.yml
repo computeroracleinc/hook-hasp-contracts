@@ -1,0 +1,120 @@
+name: Infrastructure Security Scanning
+
+on:
+  push:
+    branches: [ "main", "experimental" ]
+  pull_request:
+    branches: [ "main", "experimental" ]
+  schedule:
+    # Weekly rescan to catch newly disclosed CVEs in previously built images
+    - cron: "0 4 * * 0"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Least privilege: read-only access to repository contents.
+permissions:
+  contents: read
+
+jobs:
+  hadolint:
+    name: Dockerfile Lint (Hadolint)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Lint Dockerfiles with Hadolint
+        uses: hadolint/hadolint-action@54c9adbab1582c2ef04b2016b760714a4bfde3cf # v3.1.0
+        with:
+          dockerfile: Dockerfile.reproducible
+          recursive: true
+
+  trivy-fs:
+    name: Filesystem & Lockfile Scan (Trivy)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Run Trivy filesystem vulnerability & misconfig scan
+        uses: aquasecurity/trivy-action@6c175e9c408f1272b850b21a5f429d93a1a35f64 # 0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: sarif
+          output: trivy-fs-results.sarif
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Upload Trivy filesystem SARIF to GitHub Security
+        if: always()
+        uses: github/codeql-action/upload-sarif@52cf1852265d99e9bea071b03366fc777a602909 # codeql-bundle-v2.27.4
+        with:
+          sarif_file: trivy-fs-results.sarif
+          category: trivy-fs
+
+  trivy-image:
+    name: Container Image Scan (Trivy)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Build reproducible container image
+        run: docker build -f Dockerfile.reproducible -t hook-hasp-reproducible:ci .
+
+      - name: Run Trivy container image vulnerability scan
+        uses: aquasecurity/trivy-action@6c175e9c408f1272b850b21a5f429d93a1a35f64 # 0.28.0
+        with:
+          scan-type: image
+          image-ref: hook-hasp-reproducible:ci
+          format: sarif
+          output: trivy-image-results.sarif
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Upload Trivy image SARIF to GitHub Security
+        if: always()
+        uses: github/codeql-action/upload-sarif@52cf1852265d99e9bea071b03366fc777a602909 # codeql-bundle-v2.27.4
+        with:
+          sarif_file: trivy-image-results.sarif
+          category: trivy-image
+
+  checkov:
+    name: IaC Policy Scan (Checkov)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Run Checkov across Terraform, Helm, and Dockerfiles
+        uses: bridgecrewio/checkov-action@b974e6c7c191a03c17f483044f6fb96c9b8f392c # v12.3137.0
+        with:
+          directory: .
+          framework: terraform,helm,dockerfile
+          output_format: sarif
+          output_file_path: checkov-results.sarif
+          soft_fail: false
+
+      - name: Upload Checkov SARIF to GitHub Security
+        if: always()
+        uses: github/codeql-action/upload-sarif@52cf1852265d99e9bea071b03366fc777a602909 # codeql-bundle-v2.27.4
+        with:
+          sarif_file: checkov-results.sarif
+          category: checkov
