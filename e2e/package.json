@@ -1,0 +1,12 @@
+{
+  "name": "hook-hasp-e2e",
+  "private": true,
+  "version": "0.0.0",
+  "scripts": {
+    "test:e2e": "playwright test",
+    "test:e2e:live": "E2E_PROFILE=live playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.48.0"
+  }
+}
