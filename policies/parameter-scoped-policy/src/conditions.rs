@@ -174,6 +174,225 @@ pub fn get_conditions(
         .unwrap_or_else(|| panic_with_error!(e, ParameterScopedError::SmartAccountNotInstalled))
 }
 
+/// Reads V2 arg conditions for a `(smart_account, context_rule)` pair,
+/// refreshing the entry's TTL.
+pub fn get_arg_conditions(
+    e: &Env,
+    context_rule_id: u32,
+    smart_account: &Address,
+) -> Map<Symbol, Vec<ArgCondition>> {
+    let key =
+        ParameterScopedStorageKey::AccountContextV2(smart_account.clone(), context_rule_id);
+    e.storage()
+        .persistent()
+        .get::<_, ParameterScopedAccountParamsV2>(&key)
+        .inspect(|_| {
+            e.storage().persistent().extend_ttl(
+                &key,
+                PARAMETER_SCOPED_TTL_THRESHOLD,
+                PARAMETER_SCOPED_EXTEND_AMOUNT,
+            );
+        })
+        .map(|data| data.conditions)
+        .unwrap_or_else(|| panic_with_error!(e, ParameterScopedError::SmartAccountNotInstalled))
+}
+
+/// Validates an [`ArgPredicate`] at install/update time.
+///
+/// Panics with the appropriate error code for:
+/// - `RangeI128(min, max)` where `min > max` → [`ParameterScopedError::InvalidRange`]
+/// - `InAddressSet` with 0 elements → [`ParameterScopedError::EmptyAddressSet`]
+/// - `InAddressSet` with more than [`MAX_PREDICATE_SET_SIZE`] elements →
+///   [`ParameterScopedError::AddressSetTooLarge`]
+fn validate_predicate(e: &Env, predicate: &ArgPredicate) {
+    match predicate {
+        ArgPredicate::RangeI128(min, max) => {
+            if min > max {
+                panic_with_error!(e, ParameterScopedError::InvalidRange)
+            }
+        }
+        ArgPredicate::InAddressSet(set) => {
+            if set.is_empty() {
+                panic_with_error!(e, ParameterScopedError::EmptyAddressSet)
+            }
+            if set.len() > MAX_PREDICATE_SET_SIZE {
+                panic_with_error!(e, ParameterScopedError::AddressSetTooLarge)
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Evaluates an [`ArgPredicate`] against `actual_arg`.
+///
+/// Returns `true` when the predicate passes, `false` for a type mismatch (the
+/// caller should then panic with [`ParameterScopedError::ArgumentTypeMismatch`]
+/// for numeric/address predicates), and panics with
+/// [`ParameterScopedError::ArgumentTypeMismatch`] directly for the
+/// `InAddressSet` variant when the argument cannot be decoded as an
+/// [`Address`].
+fn evaluate_predicate(e: &Env, actual_arg: &Val, predicate: &ArgPredicate) -> bool {
+    match predicate {
+        ArgPredicate::Eq(expected) => match expected {
+            ExpectedValue::U32(v) => compare_ord(e, actual_arg, v, &Operator::Eq),
+            ExpectedValue::I32(v) => compare_ord(e, actual_arg, v, &Operator::Eq),
+            ExpectedValue::U64(v) => compare_ord(e, actual_arg, v, &Operator::Eq),
+            ExpectedValue::I64(v) => compare_ord(e, actual_arg, v, &Operator::Eq),
+            ExpectedValue::U128(v) => compare_ord(e, actual_arg, v, &Operator::Eq),
+            ExpectedValue::I128(v) => compare_ord(e, actual_arg, v, &Operator::Eq),
+            ExpectedValue::Sym(v) => compare_eq(e, actual_arg, v, &Operator::Eq),
+            ExpectedValue::Addr(v) => compare_eq(e, actual_arg, v, &Operator::Eq),
+        },
+        ArgPredicate::NotEq(expected) => match expected {
+            ExpectedValue::U32(v) => compare_ord(e, actual_arg, v, &Operator::Neq),
+            ExpectedValue::I32(v) => compare_ord(e, actual_arg, v, &Operator::Neq),
+            ExpectedValue::U64(v) => compare_ord(e, actual_arg, v, &Operator::Neq),
+            ExpectedValue::I64(v) => compare_ord(e, actual_arg, v, &Operator::Neq),
+            ExpectedValue::U128(v) => compare_ord(e, actual_arg, v, &Operator::Neq),
+            ExpectedValue::I128(v) => compare_ord(e, actual_arg, v, &Operator::Neq),
+            ExpectedValue::Sym(v) => compare_eq(e, actual_arg, v, &Operator::Neq),
+            ExpectedValue::Addr(v) => compare_eq(e, actual_arg, v, &Operator::Neq),
+        },
+        ArgPredicate::MinI128(min) => {
+            let Ok(actual) = actual_arg.try_into_val(e) else {
+                panic_with_error!(e, ParameterScopedError::ArgumentTypeMismatch)
+            };
+            let actual: i128 = actual;
+            actual >= *min
+        }
+        ArgPredicate::MaxI128(max) => {
+            let Ok(actual) = actual_arg.try_into_val(e) else {
+                panic_with_error!(e, ParameterScopedError::ArgumentTypeMismatch)
+            };
+            let actual: i128 = actual;
+            actual <= *max
+        }
+        ArgPredicate::RangeI128(min, max) => {
+            let Ok(actual) = actual_arg.try_into_val(e) else {
+                panic_with_error!(e, ParameterScopedError::ArgumentTypeMismatch)
+            };
+            let actual: i128 = actual;
+            actual >= *min && actual <= *max
+        }
+        ArgPredicate::MinU64(min) => {
+            let Ok(actual) = actual_arg.try_into_val(e) else {
+                panic_with_error!(e, ParameterScopedError::ArgumentTypeMismatch)
+            };
+            let actual: u64 = actual;
+            actual >= *min
+        }
+        ArgPredicate::MaxU64(max) => {
+            let Ok(actual) = actual_arg.try_into_val(e) else {
+                panic_with_error!(e, ParameterScopedError::ArgumentTypeMismatch)
+            };
+            let actual: u64 = actual;
+            actual <= *max
+        }
+        ArgPredicate::InAddressSet(set) => {
+            let Ok(actual) = actual_arg.try_into_val(e) else {
+                panic_with_error!(e, ParameterScopedError::ArgumentTypeMismatch)
+            };
+            let actual: Address = actual;
+            set.contains(&actual)
+        }
+    }
+}
+
+/// Installs V2 arg-predicate conditions for the given `(smart_account,
+/// context_rule)` pair.
+///
+/// Panics with [`ParameterScopedError::AlreadyInstalled`] if V2 conditions
+/// are already present for this pair. Validates all predicates at install
+/// time (see [`validate_predicate`]).
+pub fn install_arg_conditions(
+    e: &Env,
+    params: &ParameterScopedAccountParamsV2,
+    context_rule: &ContextRule,
+    smart_account: &Address,
+) {
+    smart_account.require_auth();
+
+    if !matches!(context_rule.context_type, ContextRuleType::CallContract(_)) {
+        panic_with_error!(e, ParameterScopedError::OnlyCallContractAllowed)
+    }
+
+    if params.conditions.is_empty() || params.conditions.len() > MAX_FNS {
+        panic_with_error!(e, ParameterScopedError::InvalidConditions)
+    }
+
+    for (_, fn_conditions) in params.conditions.iter() {
+        if fn_conditions.is_empty() || fn_conditions.len() > MAX_ARG_CONDITIONS_PER_FN {
+            panic_with_error!(e, ParameterScopedError::InvalidConditions)
+        }
+        for arg_cond in fn_conditions.iter() {
+            validate_predicate(e, &arg_cond.predicate);
+        }
+    }
+
+    let key =
+        ParameterScopedStorageKey::AccountContextV2(smart_account.clone(), context_rule.id);
+    if e.storage().persistent().has(&key) {
+        panic_with_error!(e, ParameterScopedError::AlreadyInstalled)
+    }
+
+    e.storage().persistent().set(&key, params);
+    e.storage().persistent().extend_ttl(
+        &key,
+        PARAMETER_SCOPED_TTL_THRESHOLD,
+        PARAMETER_SCOPED_EXTEND_AMOUNT,
+    );
+    emit_conditions_installed(e, smart_account.clone(), context_rule.id);
+}
+
+/// Checks whether the given `(fn_name, args)` tuple satisfies the stored V2
+/// arg conditions for `(smart_account, context_rule_id)`.
+///
+/// Returns `true` if all predicates pass, `false` if the V2 entry is absent,
+/// and panics with the appropriate error on any predicate failure or type
+/// mismatch.
+pub fn check_policy(
+    e: &Env,
+    context_rule_id: u32,
+    smart_account: &Address,
+    fn_name: &Symbol,
+    args: &Vec<Val>,
+) -> bool {
+    let key =
+        ParameterScopedStorageKey::AccountContextV2(smart_account.clone(), context_rule_id);
+    let maybe_params = e
+        .storage()
+        .persistent()
+        .get::<_, ParameterScopedAccountParamsV2>(&key)
+        .inspect(|_| {
+            e.storage().persistent().extend_ttl(
+                &key,
+                PARAMETER_SCOPED_TTL_THRESHOLD,
+                PARAMETER_SCOPED_EXTEND_AMOUNT,
+            );
+        });
+
+    let Some(params) = maybe_params else {
+        return false;
+    };
+
+    let Some(fn_conditions) = params.conditions.get(fn_name.clone()) else {
+        return false;
+    };
+
+    for arg_cond in fn_conditions.iter() {
+        if arg_cond.arg_index >= args.len() {
+            panic_with_error!(e, ParameterScopedError::ArgumentIndexOutOfBounds)
+        }
+        let actual_arg = args.get(arg_cond.arg_index).unwrap_or_else(|| {
+            panic_with_error!(e, ParameterScopedError::ArgumentIndexOutOfBounds)
+        });
+        if !evaluate_predicate(e, &actual_arg, &arg_cond.predicate) {
+            panic_with_error!(e, ParameterScopedError::ConditionFailed)
+        }
+    }
+    true
+}
+
 /// Converts `actual_arg` to `T` and evaluates `operator` against `expected`.
 /// Covers all six ordered numeric [`ExpectedValue`] variants — `PartialOrd`'s
 /// supertrait bound on `PartialEq` gives us `Eq`/`Neq` for free alongside the
@@ -280,6 +499,39 @@ pub fn enforce(
                     panic_with_error!(e, ParameterScopedError::ConditionFailed);
                 }
             }
+
+            // Also evaluate any V2 arg-predicate conditions stored for this rule,
+            // if present.
+            let v2_key = ParameterScopedStorageKey::AccountContextV2(
+                smart_account.clone(),
+                context_rule.id,
+            );
+            if let Some(v2_params) = e
+                .storage()
+                .persistent()
+                .get::<_, ParameterScopedAccountParamsV2>(&v2_key)
+            {
+                e.storage().persistent().extend_ttl(
+                    &v2_key,
+                    PARAMETER_SCOPED_TTL_THRESHOLD,
+                    PARAMETER_SCOPED_EXTEND_AMOUNT,
+                );
+
+                if let Some(fn_conditions_v2) = v2_params.conditions.get(fn_name.clone()) {
+                    for arg_cond in fn_conditions_v2.iter() {
+                        if arg_cond.arg_index >= args.len() {
+                            panic_with_error!(e, ParameterScopedError::ArgumentIndexOutOfBounds)
+                        }
+                        let actual_arg = args.get(arg_cond.arg_index).unwrap_or_else(|| {
+                            panic_with_error!(e, ParameterScopedError::ArgumentIndexOutOfBounds)
+                        });
+                        if !evaluate_predicate(e, &actual_arg, &arg_cond.predicate) {
+                            panic_with_error!(e, ParameterScopedError::ConditionFailed)
+                        }
+                    }
+                }
+            }
+
             emit_conditions_enforced(e, smart_account.clone(), context_rule.id, fn_name.clone());
         }
         _ => panic_with_error!(e, ParameterScopedError::MethodNotAllowed),
