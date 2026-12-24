@@ -3035,3 +3035,154 @@ fn test_gas_calibration_and_resource_bounds_v22() {
         TX_MAX_MEMORY_BYTES
     );
 }
+
+// ── 2D nonce channels (PR #359) ──────────────────────────────────────────────
+
+#[test]
+fn channel_nonce_starts_at_zero() {
+    let e = Env::default();
+    let s = setup(&e);
+
+    assert_eq!(s.fee_forwarder.get_channel_nonce(&s.user, &0u64), 0u64);
+    assert_eq!(s.fee_forwarder.get_channel_nonce(&s.user, &42u64), 0u64);
+    assert_eq!(s.fee_forwarder.get_channel_nonce(&Address::generate(&e), &0u64), 0u64);
+}
+
+#[test]
+fn forward_with_channel_nonce_increments_channel_nonce() {
+    let e = Env::default();
+    e.mock_all_auths();
+    let s = setup(&e);
+
+    let fn_name = Symbol::new(&e, "greet");
+    let fn_args: Vec<Val> = vec![&e];
+    let current_ledger = e.ledger().sequence();
+
+    s.fee_forwarder.forward_with_channel_nonce(
+        &s.token.address,
+        &s.fee_amount,
+        &s.max_fee_amount,
+        &current_ledger,
+        &s.target.address,
+        &fn_name,
+        &fn_args,
+        &s.user,
+        &s.relayer,
+        &0u64,
+        &0u64,
+    );
+
+    assert_eq!(s.fee_forwarder.get_channel_nonce(&s.user, &0u64), 1u64);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #20)")]
+fn forward_with_channel_nonce_rejects_replayed_nonce() {
+    let e = Env::default();
+    e.mock_all_auths();
+    let s = setup(&e);
+
+    let fn_name = Symbol::new(&e, "greet");
+    let fn_args: Vec<Val> = vec![&e];
+    let current_ledger = e.ledger().sequence();
+
+    s.fee_forwarder.forward_with_channel_nonce(
+        &s.token.address,
+        &s.fee_amount,
+        &s.max_fee_amount,
+        &current_ledger,
+        &s.target.address,
+        &fn_name,
+        &fn_args,
+        &s.user,
+        &s.relayer,
+        &0u64,
+        &0u64,
+    );
+
+    s.fee_forwarder.forward_with_channel_nonce(
+        &s.token.address,
+        &s.fee_amount,
+        &s.max_fee_amount,
+        &current_ledger,
+        &s.target.address,
+        &fn_name,
+        &fn_args,
+        &s.user,
+        &s.relayer,
+        &0u64,
+        &0u64,
+    );
+}
+
+#[test]
+fn forward_with_channel_nonce_different_channels_independent() {
+    let e = Env::default();
+    e.mock_all_auths();
+    let s = setup(&e);
+
+    let fn_name = Symbol::new(&e, "greet");
+    let fn_args: Vec<Val> = vec![&e];
+    let current_ledger = e.ledger().sequence();
+
+    s.fee_forwarder.forward_with_channel_nonce(
+        &s.token.address,
+        &s.fee_amount,
+        &s.max_fee_amount,
+        &current_ledger,
+        &s.target.address,
+        &fn_name,
+        &fn_args,
+        &s.user,
+        &s.relayer,
+        &1u64,
+        &0u64,
+    );
+
+    s.fee_forwarder.forward_with_channel_nonce(
+        &s.token.address,
+        &s.fee_amount,
+        &s.max_fee_amount,
+        &current_ledger,
+        &s.target.address,
+        &fn_name,
+        &fn_args,
+        &s.user,
+        &s.relayer,
+        &0u64,
+        &0u64,
+    );
+
+    assert_eq!(s.fee_forwarder.get_channel_nonce(&s.user, &0u64), 1u64);
+    assert_eq!(s.fee_forwarder.get_channel_nonce(&s.user, &1u64), 1u64);
+}
+
+#[test]
+fn channel_0_is_default_sequential_channel() {
+    let e = Env::default();
+    e.mock_all_auths();
+    let s = setup(&e);
+
+    let fn_name = Symbol::new(&e, "greet");
+    let fn_args: Vec<Val> = vec![&e];
+    let current_ledger = e.ledger().sequence();
+
+    for expected_nonce in 0u64..3 {
+        assert_eq!(s.fee_forwarder.get_channel_nonce(&s.user, &0u64), expected_nonce);
+        s.fee_forwarder.forward_with_channel_nonce(
+            &s.token.address,
+            &s.fee_amount,
+            &s.max_fee_amount,
+            &current_ledger,
+            &s.target.address,
+            &fn_name,
+            &fn_args,
+            &s.user,
+            &s.relayer,
+            &0u64,
+            &expected_nonce,
+        );
+    }
+
+    assert_eq!(s.fee_forwarder.get_channel_nonce(&s.user, &1u64), 0u64);
+}

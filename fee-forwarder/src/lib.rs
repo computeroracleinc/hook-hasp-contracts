@@ -161,6 +161,8 @@ pub enum FeeForwarderStorageKey {
     QuoteExpiry(Address),
     /// Configurable maximum permit horizon in ledgers (`u32`).
     MaxPermitHorizon,
+    /// Per-account, per-channel 2D nonce (`(account, channel_key) -> u64`).
+    ChannelNonce(Address, u64),
 }
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -293,6 +295,10 @@ pub enum FeeForwarderError {
     /// The permit's `expiration_ledger` lies further ahead of the current
     /// ledger than the configured maximum permit horizon.
     PermitHorizonExceeded = 19,
+    /// The provided 2D channel nonce does not match the current channel sequence.
+    InvalidNonce = 20,
+    /// The 2D channel nonce has reached `u64::MAX` and cannot be incremented.
+    NonceOverflow = 21,
     /// Caller attempted an admin-only operation or self-elevation.
     PrivilegeEscalation = 7001,
     /// Submitting relayer is not the authorized/enrolled executor.
@@ -885,6 +891,79 @@ impl FeeForwarder {
         e.storage()
             .persistent()
             .has(&FeeForwarderStorageKey::PermitNonce(signer_pubkey, nonce))
+    }
+
+    // ── 2D Parallel Nonce Channels ───────────────────────────────────────────
+
+    /// Like `forward`, but binds a 2D nonce `(channel_key, nonce)` so concurrent
+    /// sponsored transactions across independent channels can execute in any
+    /// order without head-of-line blocking. Channel 0 is the default sequential
+    /// channel.
+    #[allow(clippy::too_many_arguments)]
+    #[only_role(relayer, "executor")]
+    pub fn forward_with_channel_nonce(
+        e: &Env,
+        fee_token: Address,
+        fee_amount: i128,
+        max_fee_amount: i128,
+        expiration_ledger: u32,
+        target_contract: Address,
+        target_fn: Symbol,
+        target_args: Vec<Val>,
+        user: Address,
+        relayer: Address,
+        channel_key: u64,
+        nonce: u64,
+    ) -> Val {
+        Self::pre_forward_checks(e, &fee_token, fee_amount, &target_args);
+
+        let storage_key = FeeForwarderStorageKey::ChannelNonce(user.clone(), channel_key);
+        let current: u64 = e.storage().temporary().get(&storage_key).unwrap_or(0u64);
+
+        if nonce != current {
+            panic_with_error!(e, FeeForwarderError::InvalidNonce);
+        }
+
+        let next = current
+            .checked_add(1)
+            .unwrap_or_else(|| panic_with_error!(e, FeeForwarderError::NonceOverflow));
+
+        e.storage().temporary().set(&storage_key, &next);
+
+        let result = collect_fee_and_invoke(
+            e,
+            &fee_token,
+            fee_amount,
+            max_fee_amount,
+            expiration_ledger,
+            &target_contract,
+            &target_fn,
+            &target_args,
+            &user,
+            &e.current_contract_address(),
+            FeeAbstractionApproval::Lazy,
+        );
+
+        Self::post_forward_accounting(
+            e,
+            fee_token,
+            fee_amount,
+            max_fee_amount,
+            target_contract,
+            user,
+            relayer,
+        );
+
+        result
+    }
+
+    /// Returns the current 2D channel nonce for `(account, channel_key)`.
+    /// Unused channels start at `0`.
+    pub fn get_channel_nonce(e: &Env, account: Address, channel_key: u64) -> u64 {
+        e.storage()
+            .temporary()
+            .get(&FeeForwarderStorageKey::ChannelNonce(account, channel_key))
+            .unwrap_or(0u64)
     }
 
     // ── Fee token allowlist ──────────────────────────────────────────────────
